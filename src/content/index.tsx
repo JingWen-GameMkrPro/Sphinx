@@ -1,8 +1,8 @@
 import { render } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
+  containsJapaneseKana,
   createBrowserGzipLoader,
-  isJapaneseText,
   JapaneseAnalyzer,
 } from '../core/japanese';
 import { loadSettings, saveSettings, subscribeSettings } from '../core/storage';
@@ -28,10 +28,15 @@ const HOST_STYLE_ID = 'sphinx-host-dock-style';
 const SHADOW_HOST_ID = 'sphinx-shadow-host';
 
 const HOST_DOCK_CSS = `
+  html.sphinx-docked,
+  html.sphinx-docked body {
+    overflow: hidden !important;
+  }
+
   html.sphinx-docked body {
     width: calc(100vw - var(--sphinx-dock-width, 380px)) !important;
     max-width: calc(100vw - var(--sphinx-dock-width, 380px)) !important;
-    overflow-x: hidden !important;
+    background: #000000 !important;
   }
 
   html.sphinx-docked .watch-video,
@@ -174,14 +179,26 @@ function ContentApp() {
         setTracks(msg.tracks);
       } else if (msg.type === 'SUBTITLE_PAYLOAD') {
         const lang = normalizeLanguageCode(msg.language);
-        setCuesByLang((prev) => ({
-          ...prev,
-          [lang]: mergeSubtitleTimeline(prev[lang] || [], msg.cues),
-        }));
+        if (!lang || lang === 'unknown') return;
+        setCuesByLang((prev) => {
+          const existing = prev[lang] || [];
+          // Replace cleanly if a full-episode payload (>=80 cues) arrives
+          const updated =
+            msg.cues.length >= 80
+              ? msg.cues
+              : mergeSubtitleTimeline(existing, msg.cues);
+          return {
+            ...prev,
+            [lang]: updated,
+          };
+        });
       } else if (msg.type === 'ROUTE_CHANGED') {
-        setIsWatchActive(checkIsWatchPage(platform));
-        setTracks([]);
-        setCuesByLang({});
+        const activeNow = checkIsWatchPage(platform);
+        setIsWatchActive(activeNow);
+        if (!activeNow) {
+          setTracks([]);
+          setCuesByLang({});
+        }
       }
     };
 
@@ -231,13 +248,14 @@ function ContentApp() {
     };
   }, [isWatchActive, settings]);
 
-  // Compute aligned dual subtitles
-  const alignedCues = useMemo(() => {
-    const mainLang = normalizeLanguageCode(settings.mainLanguage);
-    const subLang = normalizeLanguageCode(settings.subLanguage);
+  // Compute aligned dual subtitles & track the actual effective main language
+  const { effectiveMainLang, alignedCues } = useMemo(() => {
+    const requestedMain = normalizeLanguageCode(settings.mainLanguage);
+    const requestedSub = normalizeLanguageCode(settings.subLanguage);
 
-    let mainList = cuesByLang[mainLang] || [];
-    // Fallback: if chosen main language has not loaded yet, display whichever track is available
+    let resolvedMain = requestedMain;
+    let mainList = cuesByLang[requestedMain] || [];
+
     if (mainList.length === 0) {
       const availableKeys = Object.keys(cuesByLang).filter(
         (k) => cuesByLang[k].length > 0
@@ -245,16 +263,20 @@ function ContentApp() {
       if (availableKeys.length > 0) {
         const preferred =
           availableKeys.find((k) => k === 'ja') || availableKeys[0];
+        resolvedMain = preferred;
         mainList = cuesByLang[preferred];
       }
     }
 
     const subList =
-      subLang !== 'none' && subLang !== mainLang
-        ? cuesByLang[subLang] || []
+      requestedSub !== 'none' && requestedSub !== resolvedMain
+        ? cuesByLang[requestedSub] || []
         : [];
 
-    return alignDualSubtitles(mainList, subList);
+    return {
+      effectiveMainLang: resolvedMain,
+      alignedCues: alignDualSubtitles(mainList, subList),
+    };
   }, [cuesByLang, settings.mainLanguage, settings.subLanguage]);
 
   // Zero-waste active cue synchronization: only trigger Preact state updates when active cue index changes!
@@ -285,14 +307,13 @@ function ContentApp() {
     };
   }, [isWatchActive, alignedCues]);
 
-  // Live DOM caption observer fallback (in case DRM stream renders captions directly in DOM)
+  // Live DOM caption observer fallback (only activates if network interception has not received full tracks)
   useEffect(() => {
     if (!isWatchActive) return;
     let lastDomText = '';
 
     const observer = new MutationObserver(() => {
-      // Only activate DOM fallback if network interception hasn't populated cues yet
-      if (Object.values(cuesByLang).some((arr) => arr.length > 3)) return;
+      if (Object.values(cuesByLang).some((arr) => arr.length > 5)) return;
 
       const captionContainer =
         document.querySelector('.player-timedtext') ||
@@ -305,7 +326,7 @@ function ContentApp() {
 
       const video = document.querySelector('video');
       const now = video ? video.currentTime : 0;
-      const guessedLang = isJapaneseText(rawText) ? 'ja' : 'zh-Hant';
+      const guessedLang = containsJapaneseKana(rawText) ? 'ja' : 'zh-Hant';
 
       setCuesByLang((prev) => ({
         ...prev,
@@ -359,6 +380,7 @@ function ContentApp() {
     <Sidebar
       platform={platform}
       cues={alignedCues}
+      effectiveMainLanguage={effectiveMainLang}
       currentTime={currentTime}
       availableTracks={tracks}
       settings={settings}
@@ -376,9 +398,11 @@ function mountSphinxExtension(): void {
 
   const host = document.createElement('div');
   host.id = SHADOW_HOST_ID;
-  (document.fullscreenElement || document.body || document.documentElement).appendChild(
-    host
-  );
+  (
+    document.fullscreenElement ||
+    document.body ||
+    document.documentElement
+  ).appendChild(host);
 
   const shadow = host.attachShadow({ mode: 'open' });
   const styleEl = document.createElement('style');
@@ -388,7 +412,6 @@ function mountSphinxExtension(): void {
   const mountPoint = document.createElement('div');
   shadow.appendChild(mountPoint);
 
-  // Keep sidebar visible even when Netflix / HBO enters HTML5 Fullscreen on a nested container
   document.addEventListener('fullscreenchange', () => {
     const targetParent = document.fullscreenElement || document.body;
     if (targetParent && host.parentElement !== targetParent) {

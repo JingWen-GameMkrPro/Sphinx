@@ -12,8 +12,16 @@ export function containsKanji(text: string): boolean {
   return KANJI_CHAR_RE.test(text);
 }
 
+/**
+ * Checks whether text contains true Japanese Hiragana or Katakana letters
+ * (excluding '・' U+30FB middle dot used in Chinese foreign name translations).
+ */
+export function containsJapaneseKana(text: string): boolean {
+  return /[\u3041-\u3096\u30A1-\u30FA]/.test(text);
+}
+
 export function isJapaneseText(text: string): boolean {
-  return /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF]/.test(text);
+  return /[\u3041-\u3096\u30A1-\u30FA\u4E00-\u9FFF]/.test(text);
 }
 
 export function katakanaToHiragana(input: string): string {

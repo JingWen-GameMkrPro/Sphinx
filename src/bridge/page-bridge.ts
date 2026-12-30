@@ -3,25 +3,38 @@ import {
   normalizeLanguageCode,
   parseSubtitlePayload,
 } from '../core/subtitle-parser';
+import { mergeSubtitleTimeline } from '../core/subtitle-aligner';
+import {
+  type RegisteredTrackInfo,
+  TrackLanguageRegistry,
+} from '../core/track-resolver';
 import type {
   BridgeToContentMessage,
   ContentToBridgeMessage,
   PlatformType,
   SubtitleCue,
-  SubtitleTrackMeta,
 } from '../types';
+
+interface NetflixCadmiumTrack {
+  trackId?: string;
+  bcp47?: string;
+  language?: string;
+  displayName?: string;
+  isNoneTrack?: boolean;
+  isForcedNarrative?: boolean;
+  trackType?: string;
+  rawTrackType?: string;
+}
+
+interface NetflixCadmiumPlayer {
+  seek?: (ms: number) => void;
+  getTimedTextTrackList?: () => NetflixCadmiumTrack[];
+  getTimedTextTrack?: () => NetflixCadmiumTrack | null;
+  setTimedTextTrack?: (track: NetflixCadmiumTrack) => void;
+}
 
 /**
  * Runs in world: "MAIN" at document_start on Netflix & HBO Max.
- *
- * Responsibilities:
- * 1. Intercept Netflix player metadata (`timedtexttracks`) and subtitle payloads (TTML / WebVTT / fMP4).
- * 2. Harvest HTML5 `<video>.textTracks` cues on HBO Max / Shaka / HLS players by setting
- *    selected tracks to `mode = "hidden"` (loads cues without drawing duplicate native captions).
- * 3. Execute crash-safe seeking: uses Netflix Cadmium internal player API (`player.seek(ms)`)
- *    on Netflix to avoid DRM M7375 errors, and HTML5 `video.currentTime` on HBO Max.
- * 4. Buffer early events captured at `document_start` and replay them on handshake from
- *    the `ISOLATED` content script (`document_idle`).
  */
 (function initSphinxPageBridge() {
   if ((window as unknown as Record<string, boolean>).__SPHINX_BRIDGE_INSTALLED__) {
@@ -42,60 +55,98 @@ import type {
     return 'unknown';
   }
 
+  function extractWatchEpisodeKey(pathname: string): string | null {
+    const nflxMatch = pathname.match(/^\/watch\/(\d+)/i);
+    if (nflxMatch) return `netflix:${nflxMatch[1]}`;
+    const hboMatch = pathname.match(/\/(?:watch|video\/watch|play)\/([^/?#]+)/i);
+    if (hboMatch) return `hbo:${hboMatch[1]}`;
+    return null;
+  }
+
   const platform = detectPlatform();
-  const discoveredTracks = new Map<string, SubtitleTrackMeta>();
-  const capturedPayloads = new Map<string, { language: string; label?: string; cues: SubtitleCue[] }>();
-  const urlToTrackLanguage = new Map<string, { language: string; label: string }>();
+  const trackRegistry = new TrackLanguageRegistry();
+  const capturedPayloads = new Map<
+    string,
+    { language: string; label?: string; cues: SubtitleCue[] }
+  >();
   const fetchedInternalUrls = new Set<string>();
+  const desiredLanguages = new Set<string>(['ja', 'zh-Hant']);
+  const attemptedCadmiumPreloads = new Set<string>();
+  let cadmiumPreloadChain: Promise<void> = Promise.resolve();
+  let activeEpisodeKey: string | null = extractWatchEpisodeKey(location.pathname);
 
   function emitToContent(msg: BridgeToContentMessage): void {
     window.postMessage(msg, '*');
   }
 
-  function registerTracks(tracks: SubtitleTrackMeta[]): void {
-    let changed = false;
-    for (const t of tracks) {
-      const lang = normalizeLanguageCode(t.language);
-      if (!lang || lang === 'unknown') continue;
-      const existing = discoveredTracks.get(lang);
-      // Prefer full dialogue track over forced narrative track
-      if (!existing || (existing.isForced && !t.isForced) || (!existing.url && t.url)) {
-        discoveredTracks.set(lang, { ...t, language: lang });
-        changed = true;
-      }
-      if (t.url) {
-        urlToTrackLanguage.set(t.url, { language: lang, label: t.label });
-        // Also index pathname without query parameters for CDN token variations
-        try {
-          const u = new URL(t.url, location.href);
-          urlToTrackLanguage.set(u.pathname, { language: lang, label: t.label });
-        } catch {
-          // ignore malformed URL
-        }
-      }
+  function getNetflixCadmiumPlayer(): NetflixCadmiumPlayer | null {
+    try {
+      const nflx = (window as unknown as {
+        netflix?: {
+          appContext?: {
+            state?: {
+              playerApp?: {
+                getAPI?: () => {
+                  videoPlayer?: {
+                    getAllPlayerSessionIds?: () => string[];
+                    getVideoPlayerBySessionId?: (id: string) => NetflixCadmiumPlayer;
+                  };
+                };
+              };
+            };
+          };
+        };
+      }).netflix;
+
+      const videoPlayer = nflx?.appContext?.state?.playerApp?.getAPI?.()?.videoPlayer;
+      const sessionIds = videoPlayer?.getAllPlayerSessionIds?.();
+      if (!videoPlayer || !sessionIds || sessionIds.length === 0) return null;
+      // Prefer active watch player session (Netflix occasionally keeps preview mini-player sessions)
+      const watchSession =
+        sessionIds.find((id) => id.includes('watch')) || sessionIds[sessionIds.length - 1];
+      return videoPlayer.getVideoPlayerBySessionId?.(watchSession) || null;
+    } catch {
+      return null;
     }
+  }
+
+  function registerTracks(tracks: RegisteredTrackInfo[]): void {
+    const changed = trackRegistry.registerTracks(tracks, location.href);
     if (changed) {
       emitToContent({
         source: 'SPHINX_PAGE_BRIDGE',
         type: 'TRACKS_DISCOVERED',
         platform,
-        tracks: Array.from(discoveredTracks.values()),
+        tracks: trackRegistry.getTracks(),
       });
     }
   }
 
-  function recordCues(language: string, cues: SubtitleCue[], label?: string, url?: string): void {
+  function recordCues(
+    language: string,
+    cues: SubtitleCue[],
+    label?: string,
+    url?: string
+  ): void {
     if (!cues || cues.length === 0) return;
     const normLang = normalizeLanguageCode(language);
+    if (!normLang || normLang === 'unknown' || normLang === 'none') return;
+
     const existing = capturedPayloads.get(normLang);
-    const mergedCues = existing ? [...existing.cues, ...cues] : cues;
+    // If a complete full-episode subtitle document (>80 cues) arrives, replace partial/stale cues cleanly;
+    // otherwise incrementally merge & deduplicate segmented DASH/HLS chunks.
+    const nextCues =
+      !existing || cues.length >= 80
+        ? cues
+        : mergeSubtitleTimeline(existing.cues, cues).slice(-5000);
+
     capturedPayloads.set(normLang, {
       language: normLang,
       label,
-      cues: mergedCues.slice(-5000),
+      cues: nextCues,
     });
 
-    if (!discoveredTracks.has(normLang)) {
+    if (!trackRegistry.getTrack(normLang)) {
       registerTracks([
         {
           id: `net-${normLang}`,
@@ -113,61 +164,20 @@ import type {
       language: normLang,
       label,
       url,
-      cues,
+      cues: nextCues,
     });
-  }
-
-  function inferLanguageFromUrlOrContent(url: string, textSample?: string): string {
-    if (urlToTrackLanguage.has(url)) {
-      return urlToTrackLanguage.get(url)!.language;
-    }
-    try {
-      const parsed = new URL(url, location.href);
-      if (urlToTrackLanguage.has(parsed.pathname)) {
-        return urlToTrackLanguage.get(parsed.pathname)!.language;
-      }
-      const langParam =
-        parsed.searchParams.get('lang') ||
-        parsed.searchParams.get('language') ||
-        parsed.searchParams.get('locale');
-      if (langParam) return normalizeLanguageCode(langParam);
-
-      // Common HBO Max / DASH path patterns like .../sub/ja-JP/... or ..._zh-Hant.vtt
-      const pathMatch = parsed.pathname.match(
-        /(?:\/|_|-)(ja(?:-jp)?|jpn|zh-(?:hant|hans|tw|hk|cn)|en(?:-us|-gb)?|ko(?:-kr)?)(?:\/|_|-|\.)/i
-      );
-      if (pathMatch) return normalizeLanguageCode(pathMatch[1]);
-    } catch {
-      // ignore
-    }
-
-    // Check XML xml:lang="ja" attribute inside TTML header
-    if (textSample) {
-      const xmlLangMatch = textSample.match(/\bxml:lang\s*=\s*["']([^"']+)["']/i);
-      if (xmlLangMatch && xmlLangMatch[1]) {
-        return normalizeLanguageCode(xmlLangMatch[1]);
-      }
-      // Heuristic fallback based on character script distribution
-      if (/[\u3040-\u309F\u30A0-\u30FF]/.test(textSample)) {
-        return 'ja';
-      }
-      if (/[\u4E00-\u9FFF]/.test(textSample)) {
-        return 'zh-Hant';
-      }
-    }
-
-    return 'unknown';
   }
 
   /**
    * Inspects parsed JSON objects for Netflix `timedtexttracks` manifest arrays.
    */
   function inspectJsonForNetflixTracks(data: unknown, depth = 0): void {
-    if (!data || typeof data !== 'object' || depth > 5) return;
+    if (!data || typeof data !== 'object' || depth > 6) return;
 
     const obj = data as Record<string, unknown>;
     if (Array.isArray(obj.timedtexttracks)) {
-      const extracted: SubtitleTrackMeta[] = [];
+      const extracted: RegisteredTrackInfo[] = [];
+
       for (const rawTrack of obj.timedtexttracks) {
         if (!rawTrack || typeof rawTrack !== 'object') continue;
         const tr = rawTrack as Record<string, unknown>;
@@ -181,10 +191,14 @@ import type {
             ? tr.languageDescription
             : getLanguageDisplayName(bcp47);
         const isForced = Boolean(tr.isForcedNarrative);
+        const isAudioDescription =
+          tr.trackType === 'ASSISTIVE' ||
+          /audio description|音声ガイド|口述影像/i.test(desc);
 
-        // Find downloadable URL from ttDownloadables (prefer imsc1.1 -> dfxp -> webvtt)
         let bestUrl: string | undefined;
-        let bestFormat: SubtitleTrackMeta['format'] = 'ttml';
+        let bestFormat: RegisteredTrackInfo['format'] = 'ttml';
+        const allUrls: string[] = [];
+
         const dl = tr.ttDownloadables as Record<string, unknown> | undefined;
         if (dl && typeof dl === 'object') {
           const preferredProfiles = [
@@ -203,39 +217,51 @@ import type {
             const entry = dl[profile] as Record<string, unknown> | undefined;
             if (!entry || typeof entry !== 'object') continue;
 
-            // Netflix uses either `urls: [{ url: "..." }]` or `downloadUrls: { id: "url" }`
-            if (Array.isArray(entry.urls) && entry.urls.length > 0) {
-              const u = (entry.urls[0] as Record<string, unknown>)?.url;
-              if (typeof u === 'string') {
-                bestUrl = u;
-                bestFormat = profile.includes('webvtt') ? 'vtt' : 'ttml';
-                break;
+            const profileUrls: string[] = [];
+            if (Array.isArray(entry.urls)) {
+              for (const item of entry.urls) {
+                const u = (item as Record<string, unknown>)?.url;
+                if (typeof u === 'string' && u) profileUrls.push(u);
               }
             }
             if (entry.downloadUrls && typeof entry.downloadUrls === 'object') {
-              const vals = Object.values(entry.downloadUrls as Record<string, unknown>);
-              const firstUrl = vals.find((v) => typeof v === 'string') as string | undefined;
-              if (firstUrl) {
-                bestUrl = firstUrl;
+              for (const val of Object.values(
+                entry.downloadUrls as Record<string, unknown>
+              )) {
+                if (typeof val === 'string' && val) profileUrls.push(val);
+              }
+            }
+
+            for (const u of profileUrls) {
+              allUrls.push(u);
+              if (!bestUrl) {
+                bestUrl = u;
                 bestFormat = profile.includes('webvtt') ? 'vtt' : 'ttml';
-                break;
               }
             }
           }
         }
 
         extracted.push({
-          id: String(tr.new_track_id || `${bcp47}-${isForced ? 'forced' : 'main'}`),
+          id: String(
+            tr.new_track_id || `${bcp47}-${isForced ? 'forced' : 'main'}`
+          ),
           language: normalizeLanguageCode(bcp47),
           label: desc,
           url: bestUrl,
+          allUrls,
           format: bestFormat,
           isForced,
+          isAudioDescription,
         });
       }
 
       if (extracted.length > 0) {
         registerTracks(extracted);
+        // Proactively fetch desired languages in the background once manifest arrives
+        for (const lang of desiredLanguages) {
+          void fetchTrackByLanguage(lang);
+        }
       }
       return;
     }
@@ -244,7 +270,7 @@ import type {
       const val = obj[key];
       if (val && typeof val === 'object') {
         if (Array.isArray(val)) {
-          for (let i = 0; i < Math.min(val.length, 6); i++) {
+          for (let i = 0; i < Math.min(val.length, 8); i++) {
             inspectJsonForNetflixTracks(val[i], depth + 1);
           }
         } else {
@@ -255,18 +281,23 @@ import type {
   }
 
   function looksLikeSubtitleUrl(url: string, contentType?: string | null): boolean {
+    if (!url) return false;
     const lowerUrl = url.toLowerCase();
     const lowerCt = (contentType || '').toLowerCase();
+
+    if (trackRegistry.hasKnownUrl(url, location.href)) {
+      return true;
+    }
 
     if (
       lowerUrl.includes('.vtt') ||
       lowerUrl.includes('.ttml') ||
       lowerUrl.includes('.dfxp') ||
       lowerUrl.includes('nflxvideo.net/?o=') ||
+      (lowerUrl.includes('nflxvideo.net/') && lowerUrl.includes('o=')) ||
       lowerUrl.includes('/timedtext') ||
       lowerUrl.includes('/subtitles') ||
-      lowerUrl.includes('/captions') ||
-      urlToTrackLanguage.has(url)
+      lowerUrl.includes('/captions')
     ) {
       return true;
     }
@@ -274,13 +305,13 @@ import type {
     if (
       lowerCt.includes('text/vtt') ||
       lowerCt.includes('ttml+xml') ||
+      lowerCt.includes('application/ttaf+xml') ||
       lowerCt.includes('application/xml') ||
       lowerCt.includes('text/xml')
     ) {
       return true;
     }
 
-    // HBO Max fMP4 subtitle segments often include text/stpp/wvtt representations in URL path
     if (
       (lowerUrl.includes('.m4s') || lowerUrl.includes('.mp4')) &&
       (lowerUrl.includes('text') ||
@@ -296,34 +327,48 @@ import type {
 
   async function processInterceptedPayload(
     url: string,
-    payload: string | ArrayBuffer
+    payload: string | ArrayBuffer,
+    explicitLangHint?: string
   ): Promise<void> {
     try {
       const cues = parseSubtitlePayload(payload);
       if (cues.length === 0) return;
 
-      const textSample =
+      const headerSample =
         typeof payload === 'string'
-          ? payload.slice(0, 1200)
+          ? payload.slice(0, 2400)
           : new TextDecoder('utf-8').decode(
-              new Uint8Array(payload, 0, Math.min(1200, payload.byteLength))
+              new Uint8Array(payload, 0, Math.min(2400, payload.byteLength))
             );
-      const lang = inferLanguageFromUrlOrContent(url, textSample);
-      const finalLang =
-        lang !== 'unknown'
-          ? lang
-          : /[\u3040-\u309F\u30A0-\u30FF]/.test(cues.slice(0, 10).map((c) => c.text).join(''))
-          ? 'ja'
-          : 'zh-Hant';
 
-      const trackMeta = discoveredTracks.get(finalLang);
+      const resolved = trackRegistry.resolvePayloadLanguage(
+        url,
+        headerSample,
+        cues,
+        location.href
+      );
+
+      if (resolved.skipForced) {
+        return;
+      }
+
+      const finalLang =
+        resolved.language !== 'unknown'
+          ? resolved.language
+          : explicitLangHint
+          ? normalizeLanguageCode(explicitLangHint)
+          : 'unknown';
+
+      if (finalLang === 'unknown') return;
+
+      const trackMeta = trackRegistry.getTrack(finalLang);
       recordCues(finalLang, cues, trackMeta?.label, url);
     } catch {
       // Never throw into host page
     }
   }
 
-  // 1. Hook JSON.parse to catch encrypted/MSE manifest parsing on Netflix
+  // 1a. Hook JSON.parse (Netflix MSL userland manifest decryption)
   const origJsonParse = JSON.parse;
   JSON.parse = function (
     text: string,
@@ -334,6 +379,18 @@ import type {
       if (typeof text === 'string' && text.includes('timedtexttracks')) {
         inspectJsonForNetflixTracks(parsed);
       }
+    } catch {
+      // ignore
+    }
+    return parsed;
+  };
+
+  // 1b. Hook Response.prototype.json (catches native Blink JSON responses bypassing JSON.parse)
+  const origResponseJson = Response.prototype.json;
+  Response.prototype.json = async function (): Promise<unknown> {
+    const parsed = await origResponseJson.call(this);
+    try {
+      inspectJsonForNetflixTracks(parsed);
     } catch {
       // ignore
     }
@@ -393,15 +450,28 @@ import type {
   ): void {
     this.addEventListener('load', () => {
       try {
-        const url = (this as XMLHttpRequest & { __sphinxUrl?: string }).__sphinxUrl || '';
+        const url =
+          (this as XMLHttpRequest & { __sphinxUrl?: string }).__sphinxUrl || '';
         if (!url || fetchedInternalUrls.has(url)) return;
+
+        if (this.responseType === 'json' && this.response) {
+          inspectJsonForNetflixTracks(this.response);
+          return;
+        }
+
         const ct = this.getResponseHeader('content-type');
         if (!looksLikeSubtitleUrl(url, ct)) return;
 
-        if (this.responseType === 'arraybuffer' && this.response instanceof ArrayBuffer) {
+        if (
+          this.responseType === 'arraybuffer' &&
+          this.response instanceof ArrayBuffer
+        ) {
           void processInterceptedPayload(url, this.response);
         } else if (this.responseType === '' || this.responseType === 'text') {
-          if (typeof this.responseText === 'string' && this.responseText.length > 0) {
+          if (
+            typeof this.responseText === 'string' &&
+            this.responseText.length > 0
+          ) {
             void processInterceptedPayload(url, this.responseText);
           }
         }
@@ -412,15 +482,162 @@ import type {
     return origXhrSend.call(this, body);
   };
 
-  // 4. HTML5 <video>.textTracks Harvester (crucial for HBO Max / Shaka / HLS dual-track capture)
+  // 4. Synchronously monitor SPA History API navigation so we never wipe newly prefetched tracks
+  function handleRouteTransition(): void {
+    const nextEpisodeKey = extractWatchEpisodeKey(location.pathname);
+    // Only clear subtitle buffers when switching from one watch episode ID to a DIFFERENT watch episode ID
+    if (
+      activeEpisodeKey !== null &&
+      nextEpisodeKey !== activeEpisodeKey
+    ) {
+      trackRegistry.clear();
+      capturedPayloads.clear();
+      attemptedCadmiumPreloads.clear();
+      emitToContent({
+        source: 'SPHINX_PAGE_BRIDGE',
+        type: 'ROUTE_CHANGED',
+        href: location.href,
+      });
+    } else if (activeEpisodeKey === null && nextEpisodeKey !== null) {
+      // Entered watch page from /browse: keep prefetched tracks & notify content script
+      emitToContent({
+        source: 'SPHINX_PAGE_BRIDGE',
+        type: 'ROUTE_CHANGED',
+        href: location.href,
+      });
+      if (trackRegistry.getTracks().length > 0) {
+        emitToContent({
+          source: 'SPHINX_PAGE_BRIDGE',
+          type: 'TRACKS_DISCOVERED',
+          platform,
+          tracks: trackRegistry.getTracks(),
+        });
+      }
+    }
+    activeEpisodeKey = nextEpisodeKey;
+  }
+
+  const origPushState = history.pushState;
+  history.pushState = function (...args) {
+    const res = origPushState.apply(this, args);
+    handleRouteTransition();
+    return res;
+  };
+  const origReplaceState = history.replaceState;
+  history.replaceState = function (...args) {
+    const res = origReplaceState.apply(this, args);
+    handleRouteTransition();
+    return res;
+  };
+  window.addEventListener('popstate', handleRouteTransition);
+
+  // 5. Discover tracks from Netflix Cadmium Player API & preload secondary track if URL was not pre-exposed
+  function discoverTracksFromCadmium(): void {
+    if (platform !== 'netflix') return;
+    const player = getNetflixCadmiumPlayer();
+    const list = player?.getTimedTextTrackList?.();
+    if (!Array.isArray(list) || list.length === 0) return;
+
+    const mapped: RegisteredTrackInfo[] = [];
+    for (const tr of list) {
+      if (!tr || tr.isNoneTrack) continue;
+      const rawLang = tr.bcp47 || tr.language;
+      if (!rawLang) continue;
+      const desc = tr.displayName || getLanguageDisplayName(rawLang);
+      const isForced = Boolean(tr.isForcedNarrative);
+      const isAudioDescription =
+        tr.trackType === 'ASSISTIVE' ||
+        /audio description|音声ガイド|口述影像/i.test(desc);
+
+      mapped.push({
+        id: String(tr.trackId || `${rawLang}-${isForced ? 'forced' : 'main'}`),
+        language: normalizeLanguageCode(rawLang),
+        label: desc,
+        isForced,
+        isAudioDescription,
+      });
+    }
+
+    if (mapped.length > 0) {
+      registerTracks(mapped);
+    }
+  }
+
+  function preloadTrackViaCadmium(normLang: string): void {
+    if (
+      platform !== 'netflix' ||
+      capturedPayloads.has(normLang) ||
+      attemptedCadmiumPreloads.has(normLang)
+    ) {
+      return;
+    }
+
+    cadmiumPreloadChain = cadmiumPreloadChain.then(async () => {
+      if (capturedPayloads.has(normLang) || attemptedCadmiumPreloads.has(normLang)) {
+        return;
+      }
+
+      const player = getNetflixCadmiumPlayer();
+      const list = player?.getTimedTextTrackList?.();
+      if (
+        !player ||
+        !Array.isArray(list) ||
+        typeof player.setTimedTextTrack !== 'function'
+      ) {
+        return;
+      }
+
+      // Find best non-forced matching track in Cadmium
+      const candidates = list.filter((t) => {
+        if (!t || t.isNoneTrack || t.isForcedNarrative) return false;
+        return normalizeLanguageCode(t.bcp47 || t.language) === normLang;
+      });
+      if (candidates.length === 0) return;
+
+      const target =
+        candidates.find(
+          (t) =>
+            t.trackType !== 'ASSISTIVE' &&
+            !/audio description|音声ガイド|口述影像/i.test(t.displayName || '')
+        ) || candidates[0];
+
+      attemptedCadmiumPreloads.add(normLang);
+      const previousTrack = player.getTimedTextTrack?.() || null;
+      const prevLang = previousTrack
+        ? normalizeLanguageCode(previousTrack.bcp47 || previousTrack.language)
+        : '';
+
+      if (prevLang === normLang) return;
+
+      try {
+        player.setTimedTextTrack(target);
+        // Wait up to 2400ms for Netflix MSL/CDN to fetch & our hook to capture the payload
+        const started = Date.now();
+        while (!capturedPayloads.has(normLang) && Date.now() - started < 2400) {
+          await new Promise((r) => setTimeout(r, 120));
+        }
+      } catch {
+        // ignore
+      } finally {
+        if (previousTrack && !previousTrack.isNoneTrack) {
+          try {
+            player.setTimedTextTrack(previousTrack);
+          } catch {
+            // ignore
+          }
+        }
+      }
+    });
+  }
+
+  // 6. HTML5 <video>.textTracks Harvester (HBO Max / Shaka / HLS dual-track capture)
   const observedVideos = new WeakSet<HTMLVideoElement>();
-  const desiredLanguages = new Set<string>(['ja', 'zh-Hant']);
 
   function harvestVideoTextTracks(video: HTMLVideoElement): void {
     const textTracks = video.textTracks;
     if (!textTracks || textTracks.length === 0) return;
 
-    const metaList: SubtitleTrackMeta[] = [];
+    const metaList: RegisteredTrackInfo[] = [];
     for (let i = 0; i < textTracks.length; i++) {
       const track = textTracks[i];
       if (track.kind !== 'subtitles' && track.kind !== 'captions') continue;
@@ -434,7 +651,6 @@ import type {
         format: 'native',
       });
 
-      // Set desired tracks to 'hidden' so player streams cues without drawing native browser text
       if (desiredLanguages.has(lang) && track.mode === 'disabled') {
         try {
           track.mode = 'hidden';
@@ -472,22 +688,17 @@ import type {
     observedVideos.add(video);
 
     harvestVideoTextTracks(video);
-    video.textTracks?.addEventListener('addtrack', () => harvestVideoTextTracks(video));
-    video.textTracks?.addEventListener('change', () => harvestVideoTextTracks(video));
+    video.textTracks?.addEventListener('addtrack', () =>
+      harvestVideoTextTracks(video)
+    );
+    video.textTracks?.addEventListener('change', () =>
+      harvestVideoTextTracks(video)
+    );
   }
 
-  let lastPathname = location.pathname;
   setInterval(() => {
-    if (location.pathname !== lastPathname) {
-      lastPathname = location.pathname;
-      discoveredTracks.clear();
-      capturedPayloads.clear();
-      emitToContent({
-        source: 'SPHINX_PAGE_BRIDGE',
-        type: 'ROUTE_CHANGED',
-        href: location.href,
-      });
-    }
+    handleRouteTransition();
+    discoverTracksFromCadmium();
     const videos = document.querySelectorAll('video');
     videos.forEach((v) => {
       bindVideoElement(v);
@@ -495,78 +706,57 @@ import type {
     });
   }, 1500);
 
-  // 5. Fetch explicit track URL on demand (Netflix background secondary subtitle loading)
+  // 7. Fetch explicit track URL on demand (with Cadmium fallback if URL wasn't pre-exposed)
   async function fetchTrackByLanguage(language: string): Promise<void> {
     const norm = normalizeLanguageCode(language);
-    if (norm === 'none') return;
+    if (!norm || norm === 'none' || norm === 'unknown') return;
     desiredLanguages.add(norm);
 
-    // Trigger HTML5 textTracks harvesting if available
     document.querySelectorAll('video').forEach((v) => harvestVideoTextTracks(v));
 
-    if (capturedPayloads.has(norm)) return;
+    const existing = capturedPayloads.get(norm);
+    if (existing && existing.cues.length >= 30) return;
 
-    const meta = discoveredTracks.get(norm);
-    if (!meta?.url) return;
-
-    try {
-      fetchedInternalUrls.add(meta.url);
-      const res = await origFetch.call(window, meta.url);
-      if (!res.ok) return;
-      const buf = await res.arrayBuffer();
-      const cues = parseSubtitlePayload(buf);
-      if (cues.length > 0) {
-        recordCues(norm, cues, meta.label, meta.url);
+    const meta = trackRegistry.getTrack(norm);
+    if (meta?.url) {
+      try {
+        fetchedInternalUrls.add(meta.url);
+        const res = await origFetch.call(window, meta.url);
+        if (res.ok) {
+          const buf = await res.arrayBuffer();
+          await processInterceptedPayload(meta.url, buf, norm);
+          if (capturedPayloads.has(norm)) return;
+        }
+      } catch {
+        // fall through to Cadmium preload
+      } finally {
+        fetchedInternalUrls.delete(meta.url);
       }
-    } catch {
-      // ignore fetch errors
-    } finally {
-      fetchedInternalUrls.delete(meta.url);
     }
+
+    // Fallback: ask Netflix Cadmium player API to activate & fetch the track
+    discoverTracksFromCadmium();
+    preloadTrackViaCadmium(norm);
   }
 
-  // 6. Crash-safe video seeking (Netflix Cadmium API + HTML5 fallback)
+  // 8. Crash-safe video seeking (Netflix Cadmium API + HTML5 fallback)
   function seekVideo(timeSeconds: number): void {
     const clamped = Math.max(0, timeSeconds);
 
-    // Try Netflix Cadmium internal player API first (prevents M7375 DRM buffer crash)
-    try {
-      const nflx = (window as unknown as {
-        netflix?: {
-          appContext?: {
-            state?: {
-              playerApp?: {
-                getAPI?: () => {
-                  videoPlayer?: {
-                    getAllPlayerSessionIds?: () => string[];
-                    getVideoPlayerBySessionId?: (id: string) => {
-                      seek?: (ms: number) => void;
-                    };
-                  };
-                };
-              };
-            };
-          };
-        };
-      }).netflix;
-
-      const videoPlayer = nflx?.appContext?.state?.playerApp?.getAPI?.()?.videoPlayer;
-      const sessionIds = videoPlayer?.getAllPlayerSessionIds?.();
-      if (videoPlayer && sessionIds && sessionIds.length > 0) {
-        const player = videoPlayer.getVideoPlayerBySessionId?.(sessionIds[0]);
-        if (player && typeof player.seek === 'function') {
-          player.seek(Math.round(clamped * 1000));
-          emitToContent({
-            source: 'SPHINX_PAGE_BRIDGE',
-            type: 'SEEK_RESULT',
-            timeSeconds: clamped,
-            method: 'cadmium',
-          });
-          return;
-        }
+    const cadmiumPlayer = getNetflixCadmiumPlayer();
+    if (cadmiumPlayer && typeof cadmiumPlayer.seek === 'function') {
+      try {
+        cadmiumPlayer.seek(Math.round(clamped * 1000));
+        emitToContent({
+          source: 'SPHINX_PAGE_BRIDGE',
+          type: 'SEEK_RESULT',
+          timeSeconds: clamped,
+          method: 'cadmium',
+        });
+        return;
+      } catch {
+        // fall back to HTML5 video
       }
-    } catch {
-      // Fall back to standard HTML5 video element
     }
 
     const video = document.querySelector('video');
@@ -581,20 +771,27 @@ import type {
     }
   }
 
-  // 7. Listen for commands from ISOLATED content script
+  // 9. Listen for commands from ISOLATED content script
   window.addEventListener('message', (event: MessageEvent) => {
-    if (event.source !== window || !event.data || typeof event.data !== 'object') return;
+    if (
+      event.source !== window ||
+      !event.data ||
+      typeof event.data !== 'object'
+    ) {
+      return;
+    }
     const msg = event.data as ContentToBridgeMessage;
     if (msg.source !== 'SPHINX_CONTENT') return;
 
     if (msg.type === 'BRIDGE_HANDSHAKE') {
-      // Replay all buffered tracks & subtitle payloads captured since document_start
-      if (discoveredTracks.size > 0) {
+      discoverTracksFromCadmium();
+      const tracks = trackRegistry.getTracks();
+      if (tracks.length > 0) {
         emitToContent({
           source: 'SPHINX_PAGE_BRIDGE',
           type: 'TRACKS_DISCOVERED',
           platform,
-          tracks: Array.from(discoveredTracks.values()),
+          tracks,
         });
       }
       for (const item of capturedPayloads.values()) {

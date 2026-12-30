@@ -6,6 +6,7 @@ import type { AnalyzedToken } from '../types';
 export interface FuriganaTextProps {
   text: string;
   analyzer: JapaneseAnalyzer;
+  isJapaneseTrack: boolean;
   furiganaEnabled: boolean;
   analyzerVersion: number;
 }
@@ -19,14 +20,15 @@ interface HoverCardState {
 export function FuriganaText({
   text,
   analyzer,
+  isJapaneseTrack,
   furiganaEnabled,
 }: FuriganaTextProps) {
   const [hoverCard, setHoverCard] = useState<HoverCardState | null>(null);
 
   if (!text) return null;
 
-  // Non-Japanese lines render directly as crisp plain text
-  if (!isJapaneseText(text)) {
+  // Never run Japanese morphological tokenization / Furigana on Chinese or English tracks!
+  if (!isJapaneseTrack || !isJapaneseText(text)) {
     return <span>{text}</span>;
   }
 
@@ -36,10 +38,13 @@ export function FuriganaText({
     if (!token.dictEntry) return;
     const target = e.currentTarget as HTMLElement;
     const rect = target.getBoundingClientRect();
-    const cardWidth = 268;
+    const cardWidth = 272;
     const left = Math.max(
       12,
-      Math.min(window.innerWidth - cardWidth - 12, rect.left + rect.width / 2 - cardWidth / 2)
+      Math.min(
+        window.innerWidth - cardWidth - 12,
+        rect.left + rect.width / 2 - cardWidth / 2
+      )
     );
     const top = rect.top > 130 ? rect.top - 10 : rect.bottom + 10;
     setHoverCard({

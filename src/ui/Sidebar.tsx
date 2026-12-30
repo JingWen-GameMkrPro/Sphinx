@@ -4,6 +4,7 @@ import {
   findActiveCueIndex,
   getVisibleCueWindow,
 } from '../core/subtitle-aligner';
+import { normalizeLanguageCode } from '../core/subtitle-parser';
 import type {
   AlignedSubtitleCue,
   PlatformType,
@@ -16,6 +17,7 @@ import { SettingsModal } from './SettingsModal';
 export interface SidebarProps {
   platform: PlatformType;
   cues: AlignedSubtitleCue[];
+  effectiveMainLanguage?: string;
   currentTime: number;
   availableTracks: SubtitleTrackMeta[];
   settings: SphinxSettings;
@@ -43,6 +45,7 @@ const PLATFORM_LABELS: Record<PlatformType, string> = {
 export function Sidebar({
   platform,
   cues,
+  effectiveMainLanguage,
   currentTime,
   availableTracks,
   settings,
@@ -77,7 +80,11 @@ export function Sidebar({
     activeIndex,
     settings.visibleSubtitleCount
   );
-  const showSub = settings.subLanguage !== 'none';
+  const resolvedMainLang = normalizeLanguageCode(
+    effectiveMainLanguage || settings.mainLanguage
+  );
+  const resolvedSubLang = normalizeLanguageCode(settings.subLanguage);
+  const showSub = resolvedSubLang !== 'none';
 
   return (
     <aside
@@ -185,6 +192,7 @@ export function Sidebar({
                   <FuriganaText
                     text={cue.mainText}
                     analyzer={analyzer}
+                    isJapaneseTrack={resolvedMainLang === 'ja'}
                     furiganaEnabled={settings.furiganaEnabled}
                     analyzerVersion={analyzerVersion}
                   />
@@ -210,10 +218,8 @@ export function Sidebar({
                     <FuriganaText
                       text={cue.subText}
                       analyzer={analyzer}
-                      furiganaEnabled={
-                        settings.furiganaEnabled &&
-                        settings.subLanguage === 'ja'
-                      }
+                      isJapaneseTrack={resolvedSubLang === 'ja'}
+                      furiganaEnabled={settings.furiganaEnabled}
                       analyzerVersion={analyzerVersion}
                     />
                   </div>

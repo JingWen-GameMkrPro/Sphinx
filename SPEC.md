@@ -34,12 +34,21 @@
 * 每次功能更新與修正皆自動遞增版本編號
 
 ## 目前版本與技術架構
-* **目前版本**：`v0.1.0`
-* **核心技術棧**：Chrome Extension Manifest V3 + TypeScript + Preact (3KB) + Shadow DOM + esbuild + Vitest
+* **目前版本**：`v0.1.1`
+* **核心技術棧**：Chrome Extension Manifest V3 + TypeScript + Preact (3KB) + Shadow DOM (瑞士極簡深色模式 Dark Editorial UI) + esbuild + Vitest
 * **雙世界橋接架構 (`MAIN` + `ISOLATED`)**：
-  * `page-bridge.js` (`world: "MAIN"`, `document_start`)：攔截 Netflix `timedtexttracks` 與 TTML/WebVTT/fMP4 (`stpp`/`wvtt`) 字幕封包、採集 HBO Max HTML5 `video.textTracks`，並透過 Netflix Cadmium Player API (`player.seek(ms)`) 與 HTML5 `currentTime` 實現防崩潰時間跳轉。
-  * `content.js` (`world: "ISOLATED"`, `document_idle`)：採用非破壞式 CSS Dock 並排佈局（相容全螢幕 `fullscreenchange`）與 Shadow DOM 樣式隔離，僅在目前活躍字幕索引變更時觸發 UI 重繪。
+  * `page-bridge.js` (`world: "MAIN"`, `document_start`)：攔截 Netflix `timedtexttracks` 與 TTML/WebVTT/fMP4 (`stpp`/`wvtt`) 字幕封包、以完整 URL／Token + `xml:lang` + 真假名字元比例三重校驗隔離中日雙軌（並自動過濾強制敘事軌道、支援 Cadmium 雙軌自動預載）、採集 HBO Max HTML5 `video.textTracks`，並透過 Netflix Cadmium Player API (`player.seek(ms)`) 與 HTML5 `currentTime` 實現防崩潰時間跳轉。
+  * `content.js` (`world: "ISOLATED"`, `document_idle`)：採用非破壞式 CSS Dock 並排佈局（相容全螢幕 `fullscreenchange` 並消除外層捲軸）與 Shadow DOM 樣式隔離，僅在目前活躍字幕索引變更時觸發 UI 重繪。
 * **離線日文解析與日中辭典**：
-  * 採用 Kuromoji (IPADIC) 搭配瀏覽器原生 `DecompressionStream('gzip')` 載入器與送り仮名分離演算法，精準產生 `<ruby>` 平假名標註。
+  * 採用 Kuromoji (IPADIC) 搭配瀏覽器原生 `DecompressionStream('gzip')` 載入器與送り仮名分離演算法，嚴格僅針對日文軌道產生 `<ruby>` 平假名標註。
   * 透過 `scripts/build-dict.mjs` 自動收錄並使用 OpenCC (`cn -> twp`) 轉換編譯 12,684 筆繁體中文日中辭典（`public/data/ja-zh-dict.json`），支援單字游標懸浮即時查閱。
 * **版號管理指令**：每次功能更新或修正請執行 `npm run build:release`（或 `npm run version:patch` / `version:minor`），自動同步遞增 `package.json` 與 `public/manifest.json` 版本號。
+# 各版本調整
+## v0.1.0 的調整 (已於 v0.1.1 完成修正)
+ - ![alt text](image-2.png)
+ - 字幕有錯，(是否是從netflix取得?)
+   - **原因與修正**：字幕確實是從 Netflix 即時攔截取得，但 Netflix CDN 字幕網址皆共用根路徑 `/`（參數位於 `?o=...&t=...`），`v0.1.0` 以 `u.pathname` (`/`) 建立語言快取導致繁體中文與日文兩份完整字幕（共 3,194 句）都被歸類合併進 `ja` 主字幕陣列，且中文字幕也被套用日文平假名。`v0.1.1` 已改用無碰撞 Token/完整網址索引 + `xml:lang` + 真假名比例三重校驗、過濾強制敘事軌道、支援 Cadmium 雙軌自動預載，並嚴格限制僅日文軌道渲染平假名。
+ - 相同視覺風格，改成深色模式設計
+   - **修正**：保留 `image-1.png` 瑞士極簡幾何黑白編輯風格（`0px` 直角、`1px` 結構線、方點徽章、橫線＋空心方塊標誌），全面反轉為劇院級深色模式（`#0A0A0A` 曜石黑底、`#121216` 浮層、`#FAFAFA` 高對比字色與反白主按鈕），並自動將 `v0.1.0` 已儲存的淺色預設字色無痛遷移至深色預設值。
+
+

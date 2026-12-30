@@ -16,14 +16,14 @@ export interface SettingsModalProps {
 const DEFAULT_LANGUAGE_CODES = ['ja', 'zh-Hant', 'zh-Hans', 'en', 'ko'];
 
 const BG_COLOR_PRESETS = [
-  { color: '#FFE4F2', title: '櫻花粉 (預設)' },
-  { color: '#F4F4F5', title: '瑞士極簡灰' },
-  { color: '#FEF9C3', title: '暖陽螢光黃' },
-  { color: '#DCFCE7', title: '薄荷柔綠' },
-  { color: '#E0F2FE', title: '冰川淡藍' },
+  { color: '#202028', title: '極簡曜石灰 (預設)' },
+  { color: '#2D1B28', title: '深邃櫻酒紅' },
+  { color: '#17253B', title: '午夜靛藍' },
+  { color: '#162B22', title: '墨玉森林綠' },
+  { color: '#2B2416', title: '琥珀暖棕' },
 ];
 
-const TEXT_COLOR_PRESETS = ['#0A0A0A', '#262626', '#525252', '#1D4ED8', '#9D174D'];
+const TEXT_COLOR_PRESETS = ['#FAFAFA', '#D4D4D8', '#71717A', '#FDE047', '#F472B6'];
 
 export function SettingsModal({
   settings,

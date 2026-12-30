@@ -112,6 +112,39 @@ describe('Sidebar UI & Settings Specification Compliance', () => {
         setTimeout(() => {
           expect(currentSettings.visibleSubtitleCount).toBe(6);
           expect(container.querySelectorAll('.sphinx-slot')).toHaveLength(6);
+          // Verify Chinese sub-lines NEVER get Japanese <ruby> furigana annotations
+          const subLines = container.querySelectorAll('.sphinx-sub-line, .sphinx-other-sub-line');
+          subLines.forEach((subEl) => {
+            expect(subEl.querySelectorAll('ruby').length).toBe(0);
+          });
+
+          // Switch effectiveMainLanguage to zh-Hant and verify 0 <ruby> tags on Chinese main lines
+          domRender(
+            <Sidebar
+              platform="netflix"
+              cues={[
+                {
+                  id: 'zh-only',
+                  startTime: 8,
+                  endTime: 12,
+                  mainText: '我的名字叫做田中亞希子',
+                  subText: '',
+                },
+              ]}
+              effectiveMainLanguage="zh-Hant"
+              currentTime={9.0}
+              availableTracks={[{ id: 'zh-Hant', language: 'zh-Hant', label: '繁體中文' }]}
+              settings={currentSettings}
+              analyzer={analyzer}
+              analyzerVersion={1}
+              onSeek={onSeek}
+              onUpdateSettings={() => {}}
+              onResetSettings={() => {}}
+            />,
+            container
+          );
+          expect(container.querySelectorAll('ruby').length).toBe(0);
+
           domRender(null, container);
           container.remove();
           resolve();

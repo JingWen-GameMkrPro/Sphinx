@@ -82,19 +82,26 @@ function DemoPlayerApp() {
   useEffect(() => {
     if (!isPlaying) return;
     const timer = window.setInterval(() => {
-      setCurrentTime((t) => (t + 0.1 >= TOTAL_DURATION ? 0 : Number((t + 0.1).toFixed(2))));
+      setCurrentTime((t) =>
+        t + 0.1 >= TOTAL_DURATION ? 0 : Number((t + 0.1).toFixed(2))
+      );
     }, 100);
     return () => window.clearInterval(timer);
   }, [isPlaying]);
 
+  const effectiveMainLang = DEMO_CUES[settings.mainLanguage]
+    ? settings.mainLanguage
+    : 'ja';
+
   const alignedCues = useMemo(() => {
-    const mainCues = DEMO_CUES[settings.mainLanguage] || DEMO_CUES.ja;
+    const mainCues = DEMO_CUES[effectiveMainLang] || DEMO_CUES.ja;
     const subCues =
-      settings.subLanguage !== 'none' && settings.subLanguage !== settings.mainLanguage
+      settings.subLanguage !== 'none' &&
+      settings.subLanguage !== effectiveMainLang
         ? DEMO_CUES[settings.subLanguage] || []
         : [];
     return alignDualSubtitles(mainCues, subCues);
-  }, [settings.mainLanguage, settings.subLanguage]);
+  }, [effectiveMainLang, settings.subLanguage]);
 
   const { activeIndex } = findActiveCueIndex(alignedCues, currentTime);
   const activeCue = activeIndex >= 0 ? alignedCues[activeIndex] : null;
@@ -103,10 +110,10 @@ function DemoPlayerApp() {
     settings.enabled && !settings.sidebarCollapsed ? settings.sidebarWidth : 0;
 
   return (
-    <div style={{ display: 'flex', width: '100vw', height: '100vh' }}>
+    <div style={{ display: 'flex', width: '100vw', height: '100vh', background: '#050507' }}>
       <style>{SIDEBAR_STYLES}</style>
 
-      {/* Left Pane: Simulated Streaming Screen (matching SPEC image.png + image-1.png style) */}
+      {/* Left Pane: Dark Mode Swiss Editorial Simulated Streaming Screen */}
       <main
         style={{
           width: `calc(100vw - ${sidebarOffset}px)`,
@@ -114,20 +121,19 @@ function DemoPlayerApp() {
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          background: '#FFFFFF',
-          border: '10px solid #0A0A0A',
-          borderRight: sidebarOffset > 0 ? 'none' : '10px solid #0A0A0A',
+          background: '#050507',
+          color: '#FAFAFA',
           padding: '28px 44px',
           transition: 'width 0.18s ease',
         }}
       >
-        {/* Top Navigation Bar styled after image-1.png */}
+        {/* Top Navigation Bar */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderBottom: '1px solid #E5E5E5',
+            borderBottom: '1px solid #27272A',
             paddingBottom: '16px',
           }}
         >
@@ -136,7 +142,7 @@ function DemoPlayerApp() {
               style={{
                 width: '24px',
                 height: '24px',
-                border: '1.5px solid #0A0A0A',
+                border: '1.5px solid #FAFAFA',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -146,7 +152,9 @@ function DemoPlayerApp() {
             >
               S
             </span>
-            <span style={{ fontWeight: 800, fontSize: '14px' }}>Sphinx Stream Lab</span>
+            <span style={{ fontWeight: 800, fontSize: '14px', letterSpacing: '0.04em' }}>
+              Sphinx Stream Lab
+            </span>
           </div>
           <div
             style={{
@@ -155,7 +163,7 @@ function DemoPlayerApp() {
               fontSize: '11px',
               fontWeight: 700,
               letterSpacing: '0.1em',
-              color: '#525252',
+              color: '#A1A1AA',
             }}
           >
             <span>NETFLIX READY</span>
@@ -171,7 +179,9 @@ function DemoPlayerApp() {
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              border: '1px solid #0A0A0A',
+              border: '1px solid #3F3F46',
+              background: '#121216',
+              color: '#E4E4E7',
               padding: '4px 10px',
               fontSize: '10px',
               fontWeight: 700,
@@ -183,11 +193,11 @@ function DemoPlayerApp() {
               style={{
                 width: '5px',
                 height: '5px',
-                background: '#0A0A0A',
+                background: '#FAFAFA',
                 display: 'inline-block',
               }}
             />
-            INTERACTIVE STREAMING PREVIEW
+            DARK EDITORIAL STREAMING PREVIEW
           </div>
 
           <h1
@@ -197,11 +207,12 @@ function DemoPlayerApp() {
               lineHeight: 1.12,
               letterSpacing: '-0.03em',
               margin: '0 0 18px 0',
+              color: '#FAFAFA',
             }}
           >
             串流畫面模擬器
             <br />
-            即時體驗雙語字幕與辭典
+            深色劇院級雙語字幕與辭典
           </h1>
 
           <div
@@ -212,12 +223,12 @@ function DemoPlayerApp() {
               marginBottom: '18px',
             }}
           >
-            <span style={{ width: '56px', height: '2.5px', background: '#0A0A0A' }} />
+            <span style={{ width: '56px', height: '2.5px', background: '#FAFAFA' }} />
             <span
               style={{
                 width: '6px',
                 height: '6px',
-                border: '1.2px solid #0A0A0A',
+                border: '1.2px solid #FAFAFA',
               }}
             />
           </div>
@@ -226,21 +237,22 @@ function DemoPlayerApp() {
             style={{
               fontSize: '14px',
               lineHeight: 1.7,
-              color: '#525252',
+              color: '#A1A1AA',
               margin: '0 0 24px 0',
             }}
           >
-            1. <strong>點擊右側任一字幕</strong>：立即跳轉至該句台詞的說話時間點。<br />
-            2. <strong>游標移至日文單字</strong>：即時彈出內建 12,684 詞條繁體中文日中辭典。<br />
-            3. <strong>點擊右下角「⚙ 設定」</strong>：自訂主副字幕語言、字級、顏色、顯示句數與高亮背景色。
+            1. <strong style={{ color: '#FAFAFA' }}>點擊右側任一字幕</strong>：立即跳轉至該句台詞的說話時間點。<br />
+            2. <strong style={{ color: '#FAFAFA' }}>游標移至日文單字</strong>：即時彈出內建 12,684 詞條繁體中文日中辭典。<br />
+            3. <strong style={{ color: '#FAFAFA' }}>點擊右下角「⚙ 設定」</strong>：自訂主副字幕語言、字級、顏色、顯示句數與深色高亮背景色。
           </p>
 
           {activeCue && (
             <div
               style={{
-                border: '1px solid #0A0A0A',
+                border: '1px solid #3F3F46',
                 padding: '12px 16px',
-                background: '#FAFAFA',
+                background: '#121216',
+                color: '#E4E4E7',
                 fontSize: '13px',
                 fontWeight: 600,
               }}
@@ -250,10 +262,10 @@ function DemoPlayerApp() {
           )}
         </div>
 
-        {/* Bottom Video Scrubber Bar (matching image-1.png bottom progress bar) */}
+        {/* Bottom Video Scrubber Bar */}
         <div
           style={{
-            borderTop: '1px solid #0A0A0A',
+            borderTop: '1px solid #27272A',
             paddingTop: '16px',
             display: 'flex',
             alignItems: 'center',
@@ -266,11 +278,11 @@ function DemoPlayerApp() {
             style={{
               height: '34px',
               padding: '0 18px',
-              background: '#0A0A0A',
-              color: '#FFFFFF',
-              border: '1px solid #0A0A0A',
+              background: '#FAFAFA',
+              color: '#0A0A0A',
+              border: '1px solid #FAFAFA',
               fontSize: '12px',
-              fontWeight: 700,
+              fontWeight: 800,
               letterSpacing: '0.06em',
               cursor: 'pointer',
             }}
@@ -287,7 +299,7 @@ function DemoPlayerApp() {
             onInput={(e) =>
               setCurrentTime(Number((e.target as HTMLInputElement).value))
             }
-            style={{ flex: 1, accentColor: '#0A0A0A', cursor: 'pointer' }}
+            style={{ flex: 1, accentColor: '#FAFAFA', cursor: 'pointer' }}
           />
 
           <span
@@ -297,6 +309,7 @@ function DemoPlayerApp() {
               fontVariantNumeric: 'tabular-nums',
               minWidth: '92px',
               textAlign: 'right',
+              color: '#E4E4E7',
             }}
           >
             {currentTime.toFixed(1)}s / {TOTAL_DURATION}.0s
@@ -308,6 +321,7 @@ function DemoPlayerApp() {
       <Sidebar
         platform="demo"
         cues={alignedCues}
+        effectiveMainLanguage={effectiveMainLang}
         currentTime={currentTime}
         availableTracks={DEMO_TRACKS}
         settings={settings}

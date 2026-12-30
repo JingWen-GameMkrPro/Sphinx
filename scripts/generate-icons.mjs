@@ -61,8 +61,8 @@ function createMonochromeIconPng(size) {
         isGlyph = glyph[gy][gx] === '1';
       }
 
-      const isBlack = isOuterBorder || isGlyph;
-      const c = isBlack ? 10 : 255;
+      const isForeground = isOuterBorder || isGlyph;
+      const c = isForeground ? 250 : 10;
       raw[px] = c;
       raw[px + 1] = c;
       raw[px + 2] = c;

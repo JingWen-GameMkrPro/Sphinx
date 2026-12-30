@@ -8,7 +8,7 @@ function PopupApp() {
   const version =
     typeof chrome !== 'undefined' && chrome.runtime?.getManifest
       ? chrome.runtime.getManifest().version
-      : '0.1.0';
+      : '0.1.1';
 
   useEffect(() => {
     void loadSettings().then(setSettings);
@@ -33,7 +33,14 @@ function PopupApp() {
   };
 
   return (
-    <div style={{ padding: '18px', borderTop: '3px solid #0A0A0A' }}>
+    <div
+      style={{
+        padding: '18px',
+        background: '#0A0A0A',
+        color: '#FAFAFA',
+        borderTop: '2px solid #FAFAFA',
+      }}
+    >
       <div
         style={{
           display: 'flex',
@@ -47,23 +54,32 @@ function PopupApp() {
             style={{
               width: '22px',
               height: '22px',
-              border: '1.5px solid #0A0A0A',
+              border: '1.5px solid #FAFAFA',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
               fontWeight: 800,
               fontSize: '12px',
+              color: '#FAFAFA',
             }}
           >
             S
           </span>
-          <span style={{ fontWeight: 800, fontSize: '14px', letterSpacing: '0.04em' }}>
+          <span
+            style={{
+              fontWeight: 800,
+              fontSize: '14px',
+              letterSpacing: '0.05em',
+            }}
+          >
             SPHINX
           </span>
         </div>
         <span
           style={{
-            border: '1px solid #0A0A0A',
+            border: '1px solid #3F3F46',
+            background: '#121216',
+            color: '#E4E4E7',
             padding: '2px 6px',
             fontSize: '10px',
             fontWeight: 700,
@@ -81,6 +97,7 @@ function PopupApp() {
           lineHeight: 1.2,
           letterSpacing: '-0.02em',
           margin: '0 0 10px 0',
+          color: '#FAFAFA',
         }}
       >
         串流影劇日文學習雙字幕助手
@@ -94,12 +111,12 @@ function PopupApp() {
           marginBottom: '14px',
         }}
       >
-        <span style={{ width: '40px', height: '2px', background: '#0A0A0A' }} />
+        <span style={{ width: '40px', height: '2px', background: '#FAFAFA' }} />
         <span
           style={{
             width: '5px',
             height: '5px',
-            border: '1px solid #0A0A0A',
+            border: '1px solid #FAFAFA',
           }}
         />
       </div>
@@ -108,17 +125,19 @@ function PopupApp() {
         style={{
           fontSize: '12px',
           lineHeight: 1.6,
-          color: '#525252',
+          color: '#A1A1AA',
           margin: '0 0 16px 0',
         }}
       >
-        支援 <strong>Netflix</strong> 與 <strong>HBO Max</strong>。開啟影片播放頁後，右側將自動呈現雙語時間軸、漢字平假名與日中辭典。
+        支援 <strong style={{ color: '#FAFAFA' }}>Netflix</strong> 與{' '}
+        <strong style={{ color: '#FAFAFA' }}>HBO Max</strong>
+        。開啟影片播放頁後，右側將自動呈現深色雙語時間軸、漢字平假名與日中辭典。
       </p>
 
       <div
         style={{
-          borderTop: '1px solid #E5E5E5',
-          borderBottom: '1px solid #E5E5E5',
+          borderTop: '1px solid #27272A',
+          borderBottom: '1px solid #27272A',
           padding: '12px 0',
           marginBottom: '16px',
           display: 'flex',
@@ -133,18 +152,20 @@ function PopupApp() {
             justifyContent: 'space-between',
           }}
         >
-          <span style={{ fontSize: '12.5px', fontWeight: 700 }}>啟用 Sphinx 側邊欄</span>
+          <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#E4E4E7' }}>
+            啟用 Sphinx 側邊欄
+          </span>
           <button
             type="button"
             onClick={() => update({ enabled: !settings.enabled })}
             style={{
               height: '26px',
               padding: '0 12px',
-              border: '1px solid #0A0A0A',
-              background: settings.enabled ? '#0A0A0A' : '#FFFFFF',
-              color: settings.enabled ? '#FFFFFF' : '#0A0A0A',
+              border: settings.enabled ? '1px solid #FAFAFA' : '1px solid #3F3F46',
+              background: settings.enabled ? '#FAFAFA' : '#121216',
+              color: settings.enabled ? '#0A0A0A' : '#A1A1AA',
               fontSize: '11px',
-              fontWeight: 700,
+              fontWeight: 800,
               cursor: 'pointer',
             }}
           >
@@ -159,18 +180,22 @@ function PopupApp() {
             justifyContent: 'space-between',
           }}
         >
-          <span style={{ fontSize: '12.5px', fontWeight: 700 }}>漢字平假名標註</span>
+          <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#E4E4E7' }}>
+            漢字平假名標註
+          </span>
           <button
             type="button"
             onClick={() => update({ furiganaEnabled: !settings.furiganaEnabled })}
             style={{
               height: '26px',
               padding: '0 12px',
-              border: '1px solid #0A0A0A',
-              background: settings.furiganaEnabled ? '#0A0A0A' : '#FFFFFF',
-              color: settings.furiganaEnabled ? '#FFFFFF' : '#0A0A0A',
+              border: settings.furiganaEnabled
+                ? '1px solid #FAFAFA'
+                : '1px solid #3F3F46',
+              background: settings.furiganaEnabled ? '#FAFAFA' : '#121216',
+              color: settings.furiganaEnabled ? '#0A0A0A' : '#A1A1AA',
               fontSize: '11px',
-              fontWeight: 700,
+              fontWeight: 800,
               cursor: 'pointer',
             }}
           >
@@ -185,11 +210,11 @@ function PopupApp() {
         style={{
           width: '100%',
           height: '36px',
-          background: '#0A0A0A',
-          color: '#FFFFFF',
-          border: '1px solid #0A0A0A',
+          background: '#FAFAFA',
+          color: '#0A0A0A',
+          border: '1px solid #FAFAFA',
           fontSize: '12px',
-          fontWeight: 700,
+          fontWeight: 800,
           letterSpacing: '0.05em',
           cursor: 'pointer',
           display: 'flex',

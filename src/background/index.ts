@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS } from '../types';
 
-const STORAGE_KEY = 'sphinx_settings_v1';
+const STORAGE_KEY = 'sphinx_settings_v2_dark';
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.sync.get([STORAGE_KEY], (res) => {

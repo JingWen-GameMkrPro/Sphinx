@@ -1,6 +1,43 @@
 import { DEFAULT_SETTINGS, type SphinxSettings } from '../types';
 
-const STORAGE_KEY = 'sphinx_settings_v1';
+const STORAGE_KEY = 'sphinx_settings_v2_dark';
+const LEGACY_V1_KEY = 'sphinx_settings_v1';
+
+const LEGACY_LIGHT_COLORS = new Set([
+  '#0A0A0A',
+  '#262626',
+  '#404040',
+  '#525252',
+  '#FFE4F2',
+  '#F4F4F5',
+  '#FEF9C3',
+  '#DCFCE7',
+  '#E0F2FE',
+]);
+
+function migrateFromLegacyLightSettings(
+  legacy: Partial<SphinxSettings>
+): SphinxSettings {
+  const merged: SphinxSettings = { ...DEFAULT_SETTINGS, ...legacy };
+
+  if (!legacy.mainColor || LEGACY_LIGHT_COLORS.has(legacy.mainColor.toUpperCase())) {
+    merged.mainColor = DEFAULT_SETTINGS.mainColor;
+  }
+  if (!legacy.subColor || LEGACY_LIGHT_COLORS.has(legacy.subColor.toUpperCase())) {
+    merged.subColor = DEFAULT_SETTINGS.subColor;
+  }
+  if (!legacy.otherColor || LEGACY_LIGHT_COLORS.has(legacy.otherColor.toUpperCase())) {
+    merged.otherColor = DEFAULT_SETTINGS.otherColor;
+  }
+  if (
+    !legacy.currentBgColor ||
+    LEGACY_LIGHT_COLORS.has(legacy.currentBgColor.toUpperCase())
+  ) {
+    merged.currentBgColor = DEFAULT_SETTINGS.currentBgColor;
+  }
+
+  return merged;
+}
 
 function hasChromeStorage(): boolean {
   return (
@@ -13,13 +50,22 @@ function hasChromeStorage(): boolean {
 export async function loadSettings(): Promise<SphinxSettings> {
   if (hasChromeStorage()) {
     return new Promise((resolve) => {
-      chrome.storage.sync.get([STORAGE_KEY], (result) => {
+      chrome.storage.sync.get([STORAGE_KEY, LEGACY_V1_KEY], (result) => {
         const stored = result?.[STORAGE_KEY];
         if (stored && typeof stored === 'object') {
           resolve({ ...DEFAULT_SETTINGS, ...(stored as Partial<SphinxSettings>) });
-        } else {
-          resolve({ ...DEFAULT_SETTINGS });
+          return;
         }
+        const legacy = result?.[LEGACY_V1_KEY];
+        if (legacy && typeof legacy === 'object') {
+          const migrated = migrateFromLegacyLightSettings(
+            legacy as Partial<SphinxSettings>
+          );
+          chrome.storage.sync.set({ [STORAGE_KEY]: migrated });
+          resolve(migrated);
+          return;
+        }
+        resolve({ ...DEFAULT_SETTINGS });
       });
     });
   }
@@ -28,6 +74,14 @@ export async function loadSettings(): Promise<SphinxSettings> {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<SphinxSettings>) };
+    }
+    const legacyRaw = localStorage.getItem(LEGACY_V1_KEY);
+    if (legacyRaw) {
+      const migrated = migrateFromLegacyLightSettings(
+        JSON.parse(legacyRaw) as Partial<SphinxSettings>
+      );
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+      return migrated;
     }
   } catch {
     // ignore localStorage errors

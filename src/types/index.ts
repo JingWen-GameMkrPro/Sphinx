@@ -78,17 +78,17 @@ export const DEFAULT_SETTINGS: SphinxSettings = {
 
   mainLanguage: 'ja',
   mainFontSize: 22,
-  mainColor: '#0A0A0A',
+  mainColor: '#FAFAFA',
 
   subLanguage: 'zh-Hant',
   subFontSize: 15,
-  subColor: '#262626',
+  subColor: '#D4D4D8',
 
   visibleSubtitleCount: 5,
-  currentBgColor: '#FFE4F2',
+  currentBgColor: '#202028',
 
   otherFontSize: 15,
-  otherColor: '#404040',
+  otherColor: '#71717A',
 };
 
 // Cross-world messaging protocol (MAIN <-> ISOLATED)
