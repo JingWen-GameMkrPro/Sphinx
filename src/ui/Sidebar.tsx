@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { JapaneseAnalyzer } from '../core/japanese';
 import {
   findActiveCueIndex,
@@ -35,6 +35,30 @@ function formatTimecode(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+/**
+ * Extracts current in-flight Y translation (px) from an element's computed transform
+ * so rapid consecutive subtitle transitions seamlessly continue mid-flight without snapping.
+ */
+function readCurrentTranslateY(el: HTMLElement): number {
+  try {
+    const raw = window.getComputedStyle(el).transform;
+    if (!raw || raw === 'none') return 0;
+    const mat3d = raw.match(/^matrix3d\((.+)\)$/);
+    if (mat3d) {
+      const vals = mat3d[1].split(',').map((v) => parseFloat(v.trim()));
+      return Number.isFinite(vals[13]) ? vals[13] : 0;
+    }
+    const mat2d = raw.match(/^matrix\((.+)\)$/);
+    if (mat2d) {
+      const vals = mat2d[1].split(',').map((v) => parseFloat(v.trim()));
+      return Number.isFinite(vals[5]) ? vals[5] : 0;
+    }
+  } catch {
+    // ignore in minimal environments
+  }
+  return 0;
+}
+
 const PLATFORM_LABELS: Record<PlatformType, string> = {
   netflix: 'NETFLIX',
   hbo: 'HBO MAX',
@@ -57,20 +81,140 @@ export function Sidebar({
 }: SidebarProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [resizing, setResizing] = useState(false);
+  const slotsContainerRef = useRef<HTMLDivElement | null>(null);
   const currentSlotRef = useRef<HTMLDivElement | null>(null);
+
+  // FLIP animation state refs
+  const prevLayoutTopsRef = useRef<Map<number, number>>(new Map());
+  const prevActiveIndexRef = useRef<number>(-1);
+  const animFrameRef = useRef<number | null>(null);
 
   const isBottom = settings.dockPosition === 'bottom';
   const { activeIndex } = findActiveCueIndex(cues, currentTime);
 
-  // Keep active subtitle centered in scrollable container when multiple cues overflow bottom height
-  useEffect(() => {
+  // FLIP (First, Last, Invert, Play) vertical sliding engine when activeIndex advances
+  useLayoutEffect(() => {
+    const container = slotsContainerRef.current;
+    if (!container) return;
+
+    // Center active cue inside scroll container first (for Bottom Mode overflow)
     if (isBottom && currentSlotRef.current?.scrollIntoView) {
       currentSlotRef.current.scrollIntoView({
         block: 'center',
         behavior: 'auto',
       });
     }
-  }, [activeIndex, isBottom, settings.visibleSubtitleCount]);
+
+    const slotNodes = Array.from(
+      container.querySelectorAll<HTMLElement>('[data-cue-index]')
+    );
+
+    // 1. Capture any mid-flight translateY offsets BEFORE clearing inline transforms
+    const inFlightOffsets = new Map<number, number>();
+    for (const el of slotNodes) {
+      const idx = Number(el.dataset.cueIndex);
+      if (idx >= 0) {
+        inFlightOffsets.set(idx, readCurrentTranslateY(el));
+      }
+      el.style.transition = 'none';
+      el.style.transform = '';
+      el.style.opacity = '';
+    }
+
+    // 2. Measure LAST (new resting layout positions)
+    const nextLayoutTops = new Map<number, number>();
+    let sampleHeight = 0;
+    for (const el of slotNodes) {
+      const idx = Number(el.dataset.cueIndex);
+      if (idx >= 0) {
+        const rect = el.getBoundingClientRect();
+        nextLayoutTops.set(idx, rect.top);
+        if (rect.height > 0) sampleHeight = rect.height;
+      }
+    }
+
+    const prevTops = prevLayoutTopsRef.current;
+    const prevActive = prevActiveIndexRef.current;
+    const indexStep =
+      prevActive >= 0 && activeIndex >= 0 ? activeIndex - prevActive : 0;
+
+    prevLayoutTopsRef.current = nextLayoutTops;
+    prevActiveIndexRef.current = activeIndex;
+
+    if (
+      !settings.animationEnabled ||
+      indexStep === 0 ||
+      prevTops.size === 0 ||
+      slotNodes.length === 0
+    ) {
+      return;
+    }
+
+    // 3. Compute INVERT deltas for surviving cues, plus average delta for newly entering edge cues
+    const deltas = new Map<number, number>();
+    let deltaSum = 0;
+    let deltaCount = 0;
+
+    for (const [idx, newTop] of nextLayoutTops.entries()) {
+      const oldTop = prevTops.get(idx);
+      if (oldTop !== undefined) {
+        const visualOldTop = oldTop + (inFlightOffsets.get(idx) || 0);
+        const dy = visualOldTop - newTop;
+        deltas.set(idx, dy);
+        deltaSum += dy;
+        deltaCount++;
+      }
+    }
+
+    const fallbackDistance = Math.max(48, sampleHeight || 68);
+    const sharedDelta =
+      deltaCount > 0 && Math.abs(deltaSum / deltaCount) > 0.5
+        ? deltaSum / deltaCount
+        : (indexStep > 0 ? 1 : -1) * fallbackDistance;
+
+    // Apply initial inverted transform synchronously BEFORE browser paint
+    const animatedEls: Array<{ el: HTMLElement; isEntering: boolean }> = [];
+    for (const el of slotNodes) {
+      const idx = Number(el.dataset.cueIndex);
+      if (idx < 0) continue;
+      const isEntering = !deltas.has(idx);
+      const dy = deltas.get(idx) ?? sharedDelta;
+
+      // Clamp maximum travel distance on huge timeline jumps so motion stays crisp & readable
+      const clampedDy = Math.max(-220, Math.min(220, dy));
+      el.style.transform = `translate3d(0, ${clampedDy.toFixed(1)}px, 0)`;
+      if (isEntering) {
+        el.style.opacity = '0';
+      }
+      animatedEls.push({ el, isEntering });
+    }
+
+    // Force style flush so initial inverted transform commits before transition starts
+    void container.offsetHeight;
+
+    if (animFrameRef.current !== null) {
+      cancelAnimationFrame(animFrameRef.current);
+    }
+
+    // 4. PLAY smooth GPU-composited glide to resting positions
+    animFrameRef.current = requestAnimationFrame(() => {
+      animFrameRef.current = null;
+      for (const { el, isEntering } of animatedEls) {
+        el.style.transition =
+          'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease, background-color 260ms ease';
+        el.style.transform = 'translate3d(0, 0, 0)';
+        if (isEntering) {
+          el.style.opacity = '1';
+        }
+      }
+    });
+  }, [
+    activeIndex,
+    isBottom,
+    settings.animationEnabled,
+    settings.visibleSubtitleCount,
+    cues.length,
+  ]);
 
   if (!settings.enabled) {
     return null;
@@ -199,7 +343,7 @@ export function Sidebar({
         {/* Main Subtitle Teleprompter Area */}
         <div className="sphinx-stage">
           <div className="sphinx-slots-scroll">
-            <div className="sphinx-slots-inner">
+            <div className="sphinx-slots-inner" ref={slotsContainerRef}>
               {cues.length === 0 ? (
                 <div className="sphinx-empty-state">
                   <div className="sphinx-empty-tag">
@@ -229,16 +373,21 @@ export function Sidebar({
                     );
                   }
 
-                  const { cue, isCurrent } = slot;
+                  const { cue, isCurrent, cueIndex } = slot;
+                  const animClass = settings.animationEnabled
+                    ? ' sphinx-slot--animated'
+                    : '';
 
                   return (
                     <div
-                      key={`${cue.id}-${slot.slotOffset}`}
+                      key={`cue-${cueIndex}`}
+                      data-cue-index={cueIndex}
                       ref={isCurrent ? currentSlotRef : undefined}
                       className={
-                        isCurrent
+                        (isCurrent
                           ? 'sphinx-slot sphinx-slot--current sphinx-slot--clickable'
-                          : 'sphinx-slot sphinx-slot--other sphinx-slot--clickable'
+                          : 'sphinx-slot sphinx-slot--other sphinx-slot--clickable') +
+                        animClass
                       }
                       style={
                         isCurrent

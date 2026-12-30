@@ -271,8 +271,14 @@ export const SIDEBAR_STYLES = `
     justify-content: center;
     text-align: center;
     position: relative;
-    transition: background-color 0.16s ease;
+    will-change: transform, opacity;
     min-height: 76px;
+  }
+
+  .sphinx-slot--animated .sphinx-main-line,
+  .sphinx-slot--animated .sphinx-sub-line,
+  .sphinx-slot--animated .sphinx-other-sub-line {
+    transition: color 0.26s ease;
   }
 
   .sphinx-sidebar--bottom .sphinx-slot {

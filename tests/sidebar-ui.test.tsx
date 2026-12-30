@@ -123,6 +123,18 @@ describe('Sidebar UI & Settings Specification Compliance', () => {
           expect(updatedAside.classList.contains('sphinx-sidebar--bottom')).toBe(true);
           expect(updatedDialog.classList.contains('sphinx-settings-popover--for-bottom')).toBe(true);
 
+          // Verify "開啟動畫" toggle is present & enabled by default, and can be toggled off
+          expect(currentSettings.animationEnabled).toBe(true);
+          expect(
+            container.querySelectorAll('.sphinx-slot--animated').length
+          ).toBeGreaterThan(0);
+
+          const animToggleBtn = updatedDialog.querySelector(
+            'button[aria-label="開啟動畫"]'
+          ) as HTMLButtonElement;
+          expect(animToggleBtn).not.toBeNull();
+          animToggleBtn.click();
+
           // Click '+' stepper to change visibleSubtitleCount from 5 -> 6 while previewing live
           const plusBtn = container.querySelector(
             'button[aria-label="增加字幕數量"]'
@@ -130,6 +142,8 @@ describe('Sidebar UI & Settings Specification Compliance', () => {
           plusBtn.click();
 
           setTimeout(() => {
+            expect(currentSettings.animationEnabled).toBe(false);
+            expect(container.querySelectorAll('.sphinx-slot--animated')).toHaveLength(0);
             expect(currentSettings.visibleSubtitleCount).toBe(6);
             expect(container.querySelectorAll('.sphinx-slot')).toHaveLength(6);
             // Verify Chinese sub-lines NEVER get Japanese <ruby> furigana annotations

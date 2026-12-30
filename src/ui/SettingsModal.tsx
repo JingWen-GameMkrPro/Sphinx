@@ -222,6 +222,24 @@ export function SettingsModal({
             </span>
           </div>
         </div>
+
+        <div className="sphinx-field">
+          <label className="sphinx-label">開啟動畫</label>
+          <button
+            type="button"
+            aria-label="開啟動畫"
+            className={
+              settings.animationEnabled
+                ? 'sphinx-toggle-btn sphinx-toggle-btn--on'
+                : 'sphinx-toggle-btn'
+            }
+            onClick={() =>
+              onChange({ animationEnabled: !settings.animationEnabled })
+            }
+          >
+            {settings.animationEnabled ? '已開啟 ON' : '已關閉 OFF'}
+          </button>
+        </div>
       </div>
 
       {/* 1. 主字幕 (只限目前字幕) */}

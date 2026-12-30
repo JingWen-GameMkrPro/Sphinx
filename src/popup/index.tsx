@@ -3,12 +3,12 @@ import { useEffect, useState } from 'preact/hooks';
 import { loadSettings, saveSettings } from '../core/storage';
 import { DEFAULT_SETTINGS, type SphinxSettings } from '../types';
 
-function PopupApp() {
+export function PopupApp() {
   const [settings, setSettings] = useState<SphinxSettings>(DEFAULT_SETTINGS);
   const version =
     typeof chrome !== 'undefined' && chrome.runtime?.getManifest
       ? chrome.runtime.getManifest().version
-      : '0.1.1';
+      : '0.3.0';
 
   useEffect(() => {
     void loadSettings().then(setSettings);
@@ -35,17 +35,20 @@ function PopupApp() {
   return (
     <div
       style={{
-        padding: '18px',
+        padding: '16px 18px',
         background: '#0A0A0A',
         color: '#FAFAFA',
         borderTop: '2px solid #FAFAFA',
       }}
     >
+      {/* Minimal Brand Header */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          paddingBottom: '12px',
+          borderBottom: '1px solid #27272A',
           marginBottom: '14px',
         }}
       >
@@ -90,191 +93,62 @@ function PopupApp() {
         </span>
       </div>
 
-      <h1
-        style={{
-          fontSize: '20px',
-          fontWeight: 800,
-          lineHeight: 1.2,
-          letterSpacing: '-0.02em',
-          margin: '0 0 10px 0',
-          color: '#FAFAFA',
-        }}
-      >
-        串流影劇日文學習雙字幕助手
-      </h1>
-
+      {/* 1. 啟用 Sphinx */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: '6px',
+          justifyContent: 'space-between',
           marginBottom: '14px',
         }}
       >
-        <span style={{ width: '40px', height: '2px', background: '#FAFAFA' }} />
-        <span
+        <span style={{ fontSize: '13px', fontWeight: 700, color: '#FAFAFA' }}>
+          啟用 Sphinx
+        </span>
+        <button
+          type="button"
+          aria-label="啟用 Sphinx"
+          onClick={() => update({ enabled: !settings.enabled })}
           style={{
-            width: '5px',
-            height: '5px',
-            border: '1px solid #FAFAFA',
+            height: '28px',
+            padding: '0 14px',
+            border: settings.enabled
+              ? '1px solid #FAFAFA'
+              : '1px solid #3F3F46',
+            background: settings.enabled ? '#FAFAFA' : '#121216',
+            color: settings.enabled ? '#0A0A0A' : '#A1A1AA',
+            fontSize: '11px',
+            fontWeight: 800,
+            letterSpacing: '0.04em',
+            cursor: 'pointer',
           }}
-        />
+        >
+          {settings.enabled ? '啟用中 ON' : '已停用 OFF'}
+        </button>
       </div>
 
-      <p
-        style={{
-          fontSize: '12px',
-          lineHeight: 1.6,
-          color: '#A1A1AA',
-          margin: '0 0 16px 0',
-        }}
-      >
-        支援 <strong style={{ color: '#FAFAFA' }}>Netflix</strong> 與{' '}
-        <strong style={{ color: '#FAFAFA' }}>HBO Max</strong>
-        。開啟影片播放頁後，右側將自動呈現深色雙語時間軸、漢字平假名與日中辭典。
-      </p>
-
-      <div
-        style={{
-          borderTop: '1px solid #27272A',
-          borderBottom: '1px solid #27272A',
-          padding: '12px 0',
-          marginBottom: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '10px',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#E4E4E7' }}>
-            啟用 Sphinx 側邊欄
-          </span>
-          <button
-            type="button"
-            onClick={() => update({ enabled: !settings.enabled })}
-            style={{
-              height: '26px',
-              padding: '0 12px',
-              border: settings.enabled ? '1px solid #FAFAFA' : '1px solid #3F3F46',
-              background: settings.enabled ? '#FAFAFA' : '#121216',
-              color: settings.enabled ? '#0A0A0A' : '#A1A1AA',
-              fontSize: '11px',
-              fontWeight: 800,
-              cursor: 'pointer',
-            }}
-          >
-            {settings.enabled ? '啟用中 ON' : '已停用 OFF'}
-          </button>
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#E4E4E7' }}>
-            字幕視窗位置
-          </span>
-          <div style={{ display: 'inline-flex', border: '1px solid #3F3F46' }}>
-            <button
-              type="button"
-              onClick={() => update({ dockPosition: 'right' })}
-              style={{
-                height: '26px',
-                padding: '0 10px',
-                border: 'none',
-                background:
-                  settings.dockPosition !== 'bottom' ? '#FAFAFA' : '#121216',
-                color:
-                  settings.dockPosition !== 'bottom' ? '#0A0A0A' : '#A1A1AA',
-                fontSize: '11px',
-                fontWeight: 800,
-                cursor: 'pointer',
-              }}
-            >
-              側邊
-            </button>
-            <button
-              type="button"
-              onClick={() => update({ dockPosition: 'bottom' })}
-              style={{
-                height: '26px',
-                padding: '0 10px',
-                border: 'none',
-                borderLeft: '1px solid #3F3F46',
-                background:
-                  settings.dockPosition === 'bottom' ? '#FAFAFA' : '#121216',
-                color:
-                  settings.dockPosition === 'bottom' ? '#0A0A0A' : '#A1A1AA',
-                fontSize: '11px',
-                fontWeight: 800,
-                cursor: 'pointer',
-              }}
-            >
-              下方
-            </button>
-          </div>
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#E4E4E7' }}>
-            漢字平假名標註
-          </span>
-          <button
-            type="button"
-            onClick={() => update({ furiganaEnabled: !settings.furiganaEnabled })}
-            style={{
-              height: '26px',
-              padding: '0 12px',
-              border: settings.furiganaEnabled
-                ? '1px solid #FAFAFA'
-                : '1px solid #3F3F46',
-              background: settings.furiganaEnabled ? '#FAFAFA' : '#121216',
-              color: settings.furiganaEnabled ? '#0A0A0A' : '#A1A1AA',
-              fontSize: '11px',
-              fontWeight: 800,
-              cursor: 'pointer',
-            }}
-          >
-            {settings.furiganaEnabled ? '開啟 ON' : '關閉 OFF'}
-          </button>
-        </div>
-      </div>
-
+      {/* 2. 測試 */}
       <button
         type="button"
+        className="sphinx-popup-test-btn"
         onClick={openDemoPreview}
         style={{
           width: '100%',
-          height: '36px',
-          background: '#FAFAFA',
-          color: '#0A0A0A',
-          border: '1px solid #FAFAFA',
+          height: '34px',
+          background: '#121216',
+          color: '#FAFAFA',
+          border: '1px solid #52525B',
           fontSize: '12px',
           fontWeight: 800,
-          letterSpacing: '0.05em',
+          letterSpacing: '0.06em',
           cursor: 'pointer',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: '8px',
+          gap: '6px',
         }}
       >
-        <span>開啟互動式學習預覽室 →</span>
+        <span>測試</span>
       </button>
     </div>
   );

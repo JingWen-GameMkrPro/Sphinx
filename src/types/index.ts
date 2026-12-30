@@ -52,6 +52,7 @@ export interface SphinxSettings {
   dockPosition: DockPosition;
   sidebarWidth: number;
   bottomPanelHeight: number;
+  animationEnabled: boolean;
   furiganaEnabled: boolean;
 
   // Main & Sub subtitle settings (Font size & Color apply ONLY to Current Subtitle per SPEC)
@@ -80,6 +81,7 @@ export const DEFAULT_SETTINGS: SphinxSettings = {
   dockPosition: 'right',
   sidebarWidth: 380,
   bottomPanelHeight: 260,
+  animationEnabled: true,
   furiganaEnabled: true,
 
   mainLanguage: 'ja',
