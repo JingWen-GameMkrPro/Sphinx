@@ -100,54 +100,75 @@ describe('Sidebar UI & Settings Specification Compliance', () => {
     // Allow Preact hook microtask flush
     return new Promise<void>((resolve) => {
       setTimeout(() => {
-        const dialog = container.querySelector('.sphinx-settings-popover');
+        const aside = container.querySelector('aside.sphinx-sidebar') as HTMLElement;
+        const dialog = container.querySelector('.sphinx-settings-popover') as HTMLElement;
+        expect(aside).not.toBeNull();
         expect(dialog).not.toBeNull();
 
-        // Click '+' stepper to change visibleSubtitleCount from 5 -> 6
-        const plusBtn = container.querySelector(
-          'button[aria-label="增加字幕數量"]'
-        ) as HTMLButtonElement;
-        plusBtn.click();
+        // Settings panel must be rendered OUTSIDE <aside> so it never blocks live subtitle preview!
+        expect(aside.contains(dialog)).toBe(false);
+        expect(dialog.classList.contains('sphinx-settings-popover--for-right')).toBe(true);
+
+        // Switch dock position from right -> bottom inside Settings
+        const bottomBtn = Array.from(
+          dialog.querySelectorAll<HTMLButtonElement>('.sphinx-seg-btn')
+        ).find((b) => b.textContent?.includes('下方顯示'));
+        expect(bottomBtn).toBeDefined();
+        bottomBtn!.click();
 
         setTimeout(() => {
-          expect(currentSettings.visibleSubtitleCount).toBe(6);
-          expect(container.querySelectorAll('.sphinx-slot')).toHaveLength(6);
-          // Verify Chinese sub-lines NEVER get Japanese <ruby> furigana annotations
-          const subLines = container.querySelectorAll('.sphinx-sub-line, .sphinx-other-sub-line');
-          subLines.forEach((subEl) => {
-            expect(subEl.querySelectorAll('ruby').length).toBe(0);
-          });
+          expect(currentSettings.dockPosition).toBe('bottom');
+          const updatedAside = container.querySelector('aside.sphinx-sidebar') as HTMLElement;
+          const updatedDialog = container.querySelector('.sphinx-settings-popover') as HTMLElement;
+          expect(updatedAside.classList.contains('sphinx-sidebar--bottom')).toBe(true);
+          expect(updatedDialog.classList.contains('sphinx-settings-popover--for-bottom')).toBe(true);
 
-          // Switch effectiveMainLanguage to zh-Hant and verify 0 <ruby> tags on Chinese main lines
-          domRender(
-            <Sidebar
-              platform="netflix"
-              cues={[
-                {
-                  id: 'zh-only',
-                  startTime: 8,
-                  endTime: 12,
-                  mainText: '我的名字叫做田中亞希子',
-                  subText: '',
-                },
-              ]}
-              effectiveMainLanguage="zh-Hant"
-              currentTime={9.0}
-              availableTracks={[{ id: 'zh-Hant', language: 'zh-Hant', label: '繁體中文' }]}
-              settings={currentSettings}
-              analyzer={analyzer}
-              analyzerVersion={1}
-              onSeek={onSeek}
-              onUpdateSettings={() => {}}
-              onResetSettings={() => {}}
-            />,
-            container
-          );
-          expect(container.querySelectorAll('ruby').length).toBe(0);
+          // Click '+' stepper to change visibleSubtitleCount from 5 -> 6 while previewing live
+          const plusBtn = container.querySelector(
+            'button[aria-label="增加字幕數量"]'
+          ) as HTMLButtonElement;
+          plusBtn.click();
 
-          domRender(null, container);
-          container.remove();
-          resolve();
+          setTimeout(() => {
+            expect(currentSettings.visibleSubtitleCount).toBe(6);
+            expect(container.querySelectorAll('.sphinx-slot')).toHaveLength(6);
+            // Verify Chinese sub-lines NEVER get Japanese <ruby> furigana annotations
+            const subLines = container.querySelectorAll('.sphinx-sub-line, .sphinx-other-sub-line');
+            subLines.forEach((subEl) => {
+              expect(subEl.querySelectorAll('ruby').length).toBe(0);
+            });
+
+            // Switch effectiveMainLanguage to zh-Hant and verify 0 <ruby> tags on Chinese main lines
+            domRender(
+              <Sidebar
+                platform="netflix"
+                cues={[
+                  {
+                    id: 'zh-only',
+                    startTime: 8,
+                    endTime: 12,
+                    mainText: '我的名字叫做田中亞希子',
+                    subText: '',
+                  },
+                ]}
+                effectiveMainLanguage="zh-Hant"
+                currentTime={9.0}
+                availableTracks={[{ id: 'zh-Hant', language: 'zh-Hant', label: '繁體中文' }]}
+                settings={currentSettings}
+                analyzer={analyzer}
+                analyzerVersion={1}
+                onSeek={onSeek}
+                onUpdateSettings={() => {}}
+                onResetSettings={() => {}}
+              />,
+              container
+            );
+            expect(container.querySelectorAll('ruby').length).toBe(0);
+
+            domRender(null, container);
+            container.remove();
+            resolve();
+          }, 20);
         }, 20);
       }, 20);
     });

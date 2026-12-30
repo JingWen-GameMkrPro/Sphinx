@@ -28,34 +28,60 @@ const HOST_STYLE_ID = 'sphinx-host-dock-style';
 const SHADOW_HOST_ID = 'sphinx-shadow-host';
 
 const HOST_DOCK_CSS = `
-  html.sphinx-docked,
-  html.sphinx-docked body {
+  html.sphinx-docked-right,
+  html.sphinx-docked-right body,
+  html.sphinx-docked-bottom,
+  html.sphinx-docked-bottom body {
     overflow: hidden !important;
-  }
-
-  html.sphinx-docked body {
-    width: calc(100vw - var(--sphinx-dock-width, 380px)) !important;
-    max-width: calc(100vw - var(--sphinx-dock-width, 380px)) !important;
     background: #000000 !important;
   }
 
-  html.sphinx-docked .watch-video,
-  html.sphinx-docked .NFPlayer,
-  html.sphinx-docked .watch-video--player-view,
-  html.sphinx-docked [data-testid="player-ux-root"],
-  html.sphinx-docked [data-testid="video-player-fullscreen-root"],
-  html.sphinx-docked #player-container {
+  /* === Right Dock Mode === */
+  html.sphinx-docked-right body {
+    width: calc(100vw - var(--sphinx-dock-width, 380px)) !important;
+    max-width: calc(100vw - var(--sphinx-dock-width, 380px)) !important;
+  }
+
+  html.sphinx-docked-right .watch-video,
+  html.sphinx-docked-right .NFPlayer,
+  html.sphinx-docked-right .watch-video--player-view,
+  html.sphinx-docked-right [data-testid="player-ux-root"],
+  html.sphinx-docked-right [data-testid="video-player-fullscreen-root"],
+  html.sphinx-docked-right #player-container {
     width: calc(100vw - var(--sphinx-dock-width, 380px)) !important;
     max-width: calc(100vw - var(--sphinx-dock-width, 380px)) !important;
     right: var(--sphinx-dock-width, 380px) !important;
   }
 
-  /* Fullscreen container internal video docking */
-  html.sphinx-docked :fullscreen video,
-  html.sphinx-docked :-webkit-full-screen video {
+  html.sphinx-docked-right :fullscreen video,
+  html.sphinx-docked-right :-webkit-full-screen video {
     width: calc(100vw - var(--sphinx-dock-width, 380px)) !important;
     max-width: calc(100vw - var(--sphinx-dock-width, 380px)) !important;
     margin-right: var(--sphinx-dock-width, 380px) !important;
+  }
+
+  /* === Bottom Dock Mode === */
+  html.sphinx-docked-bottom body {
+    height: calc(100vh - var(--sphinx-dock-height, 260px)) !important;
+    max-height: calc(100vh - var(--sphinx-dock-height, 260px)) !important;
+  }
+
+  html.sphinx-docked-bottom .watch-video,
+  html.sphinx-docked-bottom .NFPlayer,
+  html.sphinx-docked-bottom .watch-video--player-view,
+  html.sphinx-docked-bottom [data-testid="player-ux-root"],
+  html.sphinx-docked-bottom [data-testid="video-player-fullscreen-root"],
+  html.sphinx-docked-bottom #player-container {
+    height: calc(100vh - var(--sphinx-dock-height, 260px)) !important;
+    max-height: calc(100vh - var(--sphinx-dock-height, 260px)) !important;
+    bottom: var(--sphinx-dock-height, 260px) !important;
+  }
+
+  html.sphinx-docked-bottom :fullscreen video,
+  html.sphinx-docked-bottom :-webkit-full-screen video {
+    height: calc(100vh - var(--sphinx-dock-height, 260px)) !important;
+    max-height: calc(100vh - var(--sphinx-dock-height, 260px)) !important;
+    margin-bottom: var(--sphinx-dock-height, 260px) !important;
   }
 `;
 
@@ -115,12 +141,24 @@ function updateHostDockClass(
   const shouldDock =
     active && settings.enabled && !settings.sidebarCollapsed;
 
+  root.classList.remove('sphinx-docked-right', 'sphinx-docked-bottom');
+
   if (shouldDock) {
-    root.style.setProperty('--sphinx-dock-width', `${settings.sidebarWidth}px`);
-    root.classList.add('sphinx-docked');
+    if (settings.dockPosition === 'bottom') {
+      root.style.setProperty(
+        '--sphinx-dock-height',
+        `${settings.bottomPanelHeight}px`
+      );
+      root.style.removeProperty('--sphinx-dock-width');
+      root.classList.add('sphinx-docked-bottom');
+    } else {
+      root.style.setProperty('--sphinx-dock-width', `${settings.sidebarWidth}px`);
+      root.style.removeProperty('--sphinx-dock-height');
+      root.classList.add('sphinx-docked-right');
+    }
   } else {
-    root.classList.remove('sphinx-docked');
     root.style.removeProperty('--sphinx-dock-width');
+    root.style.removeProperty('--sphinx-dock-height');
   }
 }
 
@@ -244,7 +282,10 @@ function ContentApp() {
   useEffect(() => {
     updateHostDockClass(isWatchActive, settings);
     return () => {
-      document.documentElement.classList.remove('sphinx-docked');
+      document.documentElement.classList.remove(
+        'sphinx-docked-right',
+        'sphinx-docked-bottom'
+      );
     };
   }, [isWatchActive, settings]);
 

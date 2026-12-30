@@ -44,10 +44,14 @@ export interface AnalyzedToken {
   dictHeadword?: string;
 }
 
+export type DockPosition = 'right' | 'bottom';
+
 export interface SphinxSettings {
   enabled: boolean;
   sidebarCollapsed: boolean;
+  dockPosition: DockPosition;
   sidebarWidth: number;
+  bottomPanelHeight: number;
   furiganaEnabled: boolean;
 
   // Main & Sub subtitle settings (Font size & Color apply ONLY to Current Subtitle per SPEC)
@@ -73,7 +77,9 @@ export interface SphinxSettings {
 export const DEFAULT_SETTINGS: SphinxSettings = {
   enabled: true,
   sidebarCollapsed: false,
+  dockPosition: 'right',
   sidebarWidth: 380,
+  bottomPanelHeight: 260,
   furiganaEnabled: true,
 
   mainLanguage: 'ja',

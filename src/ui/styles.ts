@@ -1,9 +1,8 @@
 /**
  * Scoped Shadow DOM stylesheet implementing:
- *  - Structural layout from SPEC image.png (right-docked centered subtitle teleprompter)
- *  - Dark Mode Swiss Editorial Monochrome design language (adapted from SPEC image-1.png:
- *    deep #0A0A0A obsidian canvas, #FAFAFA high-contrast ink, crisp 1px rectangular borders,
- *    0px border-radius, uppercase micro-badges with geometric square dots, inverted white CTAs)
+ *  - Dual layout modes: Right Sidebar (`right`) & Bottom Panel (`bottom`)
+ *  - Non-occluding floating Settings Panel (positioned outside the subtitle panel + draggable)
+ *  - Dark Mode Swiss Editorial Monochrome design language
  */
 export const SIDEBAR_STYLES = `
   :host {
@@ -19,16 +18,11 @@ export const SIDEBAR_STYLES = `
     box-sizing: border-box;
   }
 
+  /* === Main Subtitle Dock Container === */
   .sphinx-sidebar {
     position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: var(--sphinx-width, 380px);
-    height: 100vh;
     background: #0A0A0A;
     color: #FAFAFA;
-    border-left: 1px solid #27272A;
     display: flex;
     flex-direction: column;
     z-index: 2147483640;
@@ -36,15 +30,60 @@ export const SIDEBAR_STYLES = `
     overflow: hidden;
   }
 
+  .sphinx-sidebar--right {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: var(--sphinx-width, 380px);
+    height: 100vh;
+    border-left: 1px solid #27272A;
+  }
+
+  .sphinx-sidebar--bottom {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100vw;
+    height: var(--sphinx-height, 260px);
+    border-top: 1px solid #27272A;
+  }
+
+  /* Edge Drag-to-Resize Handles */
+  .sphinx-resize-handle {
+    position: absolute;
+    z-index: 35;
+    background: transparent;
+    transition: background-color 0.14s ease;
+  }
+
+  .sphinx-resize-handle:hover,
+  .sphinx-resize-handle--active {
+    background: rgba(250, 250, 250, 0.35);
+  }
+
+  .sphinx-resize-handle--left {
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 5px;
+    cursor: ew-resize;
+  }
+
+  .sphinx-resize-handle--top {
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 5px;
+    cursor: ns-resize;
+  }
+
+  /* Collapsed Expand Tabs */
   .sphinx-collapsed-tab {
     position: fixed;
-    right: 0;
-    bottom: 24px;
     z-index: 2147483640;
     background: #121216;
     color: #FAFAFA;
     border: 1px solid #52525B;
-    border-right: none;
     padding: 10px 14px;
     font-size: 12px;
     font-weight: 700;
@@ -57,11 +96,31 @@ export const SIDEBAR_STYLES = `
     transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease;
   }
 
-  .sphinx-collapsed-tab:hover {
+  .sphinx-collapsed-tab--right {
+    right: 0;
+    bottom: 24px;
+    border-right: none;
+  }
+
+  .sphinx-collapsed-tab--right:hover {
     background: #FAFAFA;
     color: #0A0A0A;
     border-color: #FAFAFA;
     transform: translateX(-2px);
+  }
+
+  .sphinx-collapsed-tab--bottom {
+    right: 24px;
+    bottom: 0;
+    border-bottom: none;
+    box-shadow: 0px -4px 0px #000000;
+  }
+
+  .sphinx-collapsed-tab--bottom:hover {
+    background: #FAFAFA;
+    color: #0A0A0A;
+    border-color: #FAFAFA;
+    transform: translateY(-2px);
   }
 
   /* Editorial Dark Header */
@@ -74,6 +133,12 @@ export const SIDEBAR_STYLES = `
     align-items: center;
     justify-content: space-between;
     background: #0A0A0A;
+  }
+
+  .sphinx-sidebar--bottom .sphinx-header {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 16px;
   }
 
   .sphinx-brand {
@@ -159,10 +224,42 @@ export const SIDEBAR_STYLES = `
     flex: 1;
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    align-items: stretch;
     overflow: hidden;
-    padding: 16px 0 64px 0;
+  }
+
+  .sphinx-slots-scroll {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: #27272A #0A0A0A;
+    padding: 12px 0 60px 0;
+  }
+
+  .sphinx-sidebar--bottom .sphinx-slots-scroll {
+    padding: 6px 0 10px 0;
+  }
+
+  .sphinx-slots-scroll::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  .sphinx-slots-scroll::-webkit-scrollbar-track {
+    background: #0A0A0A;
+  }
+
+  .sphinx-slots-scroll::-webkit-scrollbar-thumb {
+    background: #27272A;
+  }
+
+  .sphinx-slots-inner {
+    width: 100%;
+    margin: auto 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .sphinx-slot {
@@ -176,6 +273,11 @@ export const SIDEBAR_STYLES = `
     position: relative;
     transition: background-color 0.16s ease;
     min-height: 76px;
+  }
+
+  .sphinx-sidebar--bottom .sphinx-slot {
+    padding: 6px 128px;
+    min-height: 44px;
   }
 
   .sphinx-slot--clickable {
@@ -193,9 +295,18 @@ export const SIDEBAR_STYLES = `
     padding: 18px 22px;
   }
 
+  .sphinx-sidebar--bottom .sphinx-slot--current {
+    padding: 10px 128px;
+  }
+
   .sphinx-slot--empty {
     pointer-events: none;
     opacity: 0;
+  }
+
+  .sphinx-sidebar--bottom .sphinx-slot--empty {
+    min-height: 20px;
+    padding: 2px 0;
   }
 
   .sphinx-time-pill {
@@ -227,6 +338,10 @@ export const SIDEBAR_STYLES = `
     letter-spacing: 0.02em;
     word-break: break-word;
     user-select: text;
+  }
+
+  .sphinx-sidebar--bottom .sphinx-main-line {
+    line-height: 1.85;
   }
 
   .sphinx-sub-line {
@@ -330,8 +445,14 @@ export const SIDEBAR_STYLES = `
 
   /* Empty / Waiting State */
   .sphinx-empty-state {
-    padding: 32px 28px;
+    padding: 28px 28px;
     text-align: left;
+    max-width: 560px;
+    margin: auto;
+  }
+
+  .sphinx-sidebar--bottom .sphinx-empty-state {
+    padding: 16px 28px;
   }
 
   .sphinx-empty-tag {
@@ -346,16 +467,16 @@ export const SIDEBAR_STYLES = `
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
 
   .sphinx-empty-title {
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 800;
     line-height: 1.2;
     letter-spacing: -0.02em;
     color: #FAFAFA;
-    margin: 0 0 12px 0;
+    margin: 0 0 10px 0;
   }
 
   /* Signature motif from image-1.png inverted for Dark Mode */
@@ -363,7 +484,7 @@ export const SIDEBAR_STYLES = `
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
 
   .sphinx-motif-bar {
@@ -386,12 +507,12 @@ export const SIDEBAR_STYLES = `
     margin: 0;
   }
 
-  /* Bottom-Right Settings Trigger */
+  /* Bottom-Right Settings Trigger (Always pinned inside bottom-right of subtitle area) */
   .sphinx-footer-bar {
     position: absolute;
     left: 16px;
     right: 16px;
-    bottom: 14px;
+    bottom: 12px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -405,13 +526,13 @@ export const SIDEBAR_STYLES = `
     letter-spacing: 0.06em;
     color: #71717A;
     font-variant-numeric: tabular-nums;
-    background: rgba(10, 10, 10, 0.9);
+    background: rgba(10, 10, 10, 0.88);
     padding: 3px 6px;
   }
 
   .sphinx-settings-trigger {
     pointer-events: auto;
-    height: 34px;
+    height: 32px;
     padding: 0 14px;
     background: #FAFAFA;
     color: #0A0A0A;
@@ -438,14 +559,11 @@ export const SIDEBAR_STYLES = `
     box-shadow: 3px 3px 0px #000000;
   }
 
-  /* Settings Popover Window (Dark Mode) */
+  /* === Non-Occluding Floating Settings Window ===
+     Positioned OUTSIDE the subtitle panel so real-time subtitle changes stay 100% visible! */
   .sphinx-settings-popover {
-    position: absolute;
-    right: 16px;
-    bottom: 58px;
-    width: calc(100% - 32px);
-    max-width: 348px;
-    max-height: calc(100% - 116px);
+    position: fixed;
+    width: 348px;
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: #3F3F46 #121216;
@@ -454,7 +572,21 @@ export const SIDEBAR_STYLES = `
     border: 1px solid #52525B;
     box-shadow: 8px 8px 0px #000000;
     padding: 16px;
-    z-index: 40;
+    z-index: 2147483645;
+  }
+
+  .sphinx-settings-popover--for-right {
+    right: calc(var(--sphinx-width, 380px) + 16px);
+    bottom: 16px;
+    max-width: calc(100vw - var(--sphinx-width, 380px) - 32px);
+    max-height: calc(100vh - 32px);
+  }
+
+  .sphinx-settings-popover--for-bottom {
+    right: 16px;
+    bottom: calc(var(--sphinx-height, 260px) + 16px);
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - var(--sphinx-height, 260px) - 32px);
   }
 
   .sphinx-settings-popover::-webkit-scrollbar {
@@ -474,6 +606,19 @@ export const SIDEBAR_STYLES = `
     align-items: flex-start;
     justify-content: space-between;
     margin-bottom: 12px;
+    cursor: grab;
+    user-select: none;
+  }
+
+  .sphinx-settings-header:active {
+    cursor: grabbing;
+  }
+
+  .sphinx-settings-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
   }
 
   .sphinx-settings-title {
@@ -481,7 +626,14 @@ export const SIDEBAR_STYLES = `
     font-weight: 800;
     letter-spacing: -0.01em;
     color: #FAFAFA;
-    margin: 0 0 6px 0;
+    margin: 0;
+  }
+
+  .sphinx-drag-hint {
+    font-size: 10px;
+    font-weight: 600;
+    color: #71717A;
+    letter-spacing: 0.04em;
   }
 
   .sphinx-section {
@@ -527,6 +679,33 @@ export const SIDEBAR_STYLES = `
     font-weight: 600;
     color: #D4D4D8;
     white-space: nowrap;
+  }
+
+  .sphinx-segmented {
+    display: inline-flex;
+    border: 1px solid #3F3F46;
+    background: #0A0A0A;
+  }
+
+  .sphinx-seg-btn {
+    height: 26px;
+    padding: 0 11px;
+    border: none;
+    background: #0A0A0A;
+    color: #A1A1AA;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+  }
+
+  .sphinx-seg-btn + .sphinx-seg-btn {
+    border-left: 1px solid #3F3F46;
+  }
+
+  .sphinx-seg-btn--active {
+    background: #FAFAFA;
+    color: #0A0A0A;
   }
 
   .sphinx-select {

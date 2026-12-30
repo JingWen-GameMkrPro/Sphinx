@@ -181,6 +181,57 @@ function PopupApp() {
           }}
         >
           <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#E4E4E7' }}>
+            字幕視窗位置
+          </span>
+          <div style={{ display: 'inline-flex', border: '1px solid #3F3F46' }}>
+            <button
+              type="button"
+              onClick={() => update({ dockPosition: 'right' })}
+              style={{
+                height: '26px',
+                padding: '0 10px',
+                border: 'none',
+                background:
+                  settings.dockPosition !== 'bottom' ? '#FAFAFA' : '#121216',
+                color:
+                  settings.dockPosition !== 'bottom' ? '#0A0A0A' : '#A1A1AA',
+                fontSize: '11px',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              側邊
+            </button>
+            <button
+              type="button"
+              onClick={() => update({ dockPosition: 'bottom' })}
+              style={{
+                height: '26px',
+                padding: '0 10px',
+                border: 'none',
+                borderLeft: '1px solid #3F3F46',
+                background:
+                  settings.dockPosition === 'bottom' ? '#FAFAFA' : '#121216',
+                color:
+                  settings.dockPosition === 'bottom' ? '#0A0A0A' : '#A1A1AA',
+                fontSize: '11px',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              下方
+            </button>
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#E4E4E7' }}>
             漢字平假名標註
           </span>
           <button

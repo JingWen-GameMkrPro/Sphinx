@@ -106,25 +106,29 @@ function DemoPlayerApp() {
   const { activeIndex } = findActiveCueIndex(alignedCues, currentTime);
   const activeCue = activeIndex >= 0 ? alignedCues[activeIndex] : null;
 
-  const sidebarOffset =
-    settings.enabled && !settings.sidebarCollapsed ? settings.sidebarWidth : 0;
+  const isDockVisible = settings.enabled && !settings.sidebarCollapsed;
+  const isBottom = settings.dockPosition === 'bottom';
+  const sidebarOffset = isDockVisible && !isBottom ? settings.sidebarWidth : 0;
+  const bottomOffset =
+    isDockVisible && isBottom ? settings.bottomPanelHeight : 0;
 
   return (
     <div style={{ display: 'flex', width: '100vw', height: '100vh', background: '#050507' }}>
       <style>{SIDEBAR_STYLES}</style>
 
-      {/* Left Pane: Dark Mode Swiss Editorial Simulated Streaming Screen */}
+      {/* Left/Top Pane: Dark Mode Swiss Editorial Simulated Streaming Screen */}
       <main
         style={{
           width: `calc(100vw - ${sidebarOffset}px)`,
-          height: '100vh',
+          height: `calc(100vh - ${bottomOffset}px)`,
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
           background: '#050507',
           color: '#FAFAFA',
-          padding: '28px 44px',
-          transition: 'width 0.18s ease',
+          padding: '24px 40px',
+          transition: 'width 0.16s ease, height 0.16s ease',
+          overflow: 'hidden',
         }}
       >
         {/* Top Navigation Bar */}
