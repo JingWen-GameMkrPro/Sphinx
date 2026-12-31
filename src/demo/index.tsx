@@ -89,26 +89,25 @@ function DemoPlayerApp() {
     return () => window.clearInterval(timer);
   }, [isPlaying]);
 
-  const effectiveMainLang = DEMO_CUES[settings.mainLanguage]
-    ? settings.mainLanguage
-    : 'ja';
+  const loadedLanguages = useMemo(() => Object.keys(DEMO_CUES), []);
 
   const alignedCues = useMemo(() => {
-    const mainCues = DEMO_CUES[effectiveMainLang] || DEMO_CUES.ja;
+    const mainCues = DEMO_CUES[settings.mainLanguage] || [];
     const subCues =
       settings.subLanguage !== 'none' &&
-      settings.subLanguage !== effectiveMainLang
+      settings.subLanguage !== settings.mainLanguage
         ? DEMO_CUES[settings.subLanguage] || []
         : [];
     return alignDualSubtitles(mainCues, subCues);
-  }, [effectiveMainLang, settings.subLanguage]);
+  }, [settings.mainLanguage, settings.subLanguage]);
 
   const { activeIndex } = findActiveCueIndex(alignedCues, currentTime);
   const activeCue = activeIndex >= 0 ? alignedCues[activeIndex] : null;
 
   const isDockVisible = settings.enabled && !settings.sidebarCollapsed;
+  const isRight = settings.dockPosition === 'right';
   const isBottom = settings.dockPosition === 'bottom';
-  const sidebarOffset = isDockVisible && !isBottom ? settings.sidebarWidth : 0;
+  const sidebarOffset = isDockVisible && isRight ? settings.sidebarWidth : 0;
   const bottomOffset =
     isDockVisible && isBottom ? settings.bottomPanelHeight : 0;
 
@@ -311,7 +310,8 @@ function DemoPlayerApp() {
       <Sidebar
         platform="demo"
         cues={alignedCues}
-        effectiveMainLanguage={effectiveMainLang}
+        effectiveMainLanguage={settings.mainLanguage}
+        loadedLanguages={loadedLanguages}
         currentTime={currentTime}
         availableTracks={DEMO_TRACKS}
         settings={settings}

@@ -44,7 +44,7 @@ export interface AnalyzedToken {
   dictHeadword?: string;
 }
 
-export type DockPosition = 'right' | 'bottom';
+export type DockPosition = 'right' | 'bottom' | 'floating';
 
 export interface SphinxSettings {
   enabled: boolean;
@@ -52,6 +52,11 @@ export interface SphinxSettings {
   dockPosition: DockPosition;
   sidebarWidth: number;
   bottomPanelHeight: number;
+  floatingOpacity: number; // 0.10 ~ 0.95 background alpha
+  floatingWidth: number;
+  floatingHeight: number;
+  floatingX: number | null;
+  floatingY: number | null;
   animationEnabled: boolean;
   furiganaEnabled: boolean;
 
@@ -81,6 +86,11 @@ export const DEFAULT_SETTINGS: SphinxSettings = {
   dockPosition: 'right',
   sidebarWidth: 380,
   bottomPanelHeight: 260,
+  floatingOpacity: 0.72,
+  floatingWidth: 640,
+  floatingHeight: 250,
+  floatingX: null,
+  floatingY: null,
   animationEnabled: true,
   furiganaEnabled: true,
 

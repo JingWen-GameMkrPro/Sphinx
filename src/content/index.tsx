@@ -143,7 +143,8 @@ function updateHostDockClass(
 
   root.classList.remove('sphinx-docked-right', 'sphinx-docked-bottom');
 
-  if (shouldDock) {
+  // Floating overlay sits directly above the streaming video without shrinking the host player
+  if (shouldDock && settings.dockPosition !== 'floating') {
     if (settings.dockPosition === 'bottom') {
       root.style.setProperty(
         '--sphinx-dock-height',
@@ -289,33 +290,24 @@ function ContentApp() {
     };
   }, [isWatchActive, settings]);
 
-  // Compute aligned dual subtitles & track the actual effective main language
-  const { effectiveMainLang, alignedCues } = useMemo(() => {
+  // Compute aligned dual subtitles & track loaded languages (no silent fallback when selected main language is missing!)
+  const { effectiveMainLang, loadedLanguages, alignedCues } = useMemo(() => {
     const requestedMain = normalizeLanguageCode(settings.mainLanguage);
     const requestedSub = normalizeLanguageCode(settings.subLanguage);
 
-    let resolvedMain = requestedMain;
-    let mainList = cuesByLang[requestedMain] || [];
+    const loaded = Object.keys(cuesByLang).filter(
+      (k) => (cuesByLang[k]?.length ?? 0) > 0
+    );
 
-    if (mainList.length === 0) {
-      const availableKeys = Object.keys(cuesByLang).filter(
-        (k) => cuesByLang[k].length > 0
-      );
-      if (availableKeys.length > 0) {
-        const preferred =
-          availableKeys.find((k) => k === 'ja') || availableKeys[0];
-        resolvedMain = preferred;
-        mainList = cuesByLang[preferred];
-      }
-    }
-
+    const mainList = cuesByLang[requestedMain] || [];
     const subList =
-      requestedSub !== 'none' && requestedSub !== resolvedMain
+      requestedSub !== 'none' && requestedSub !== requestedMain
         ? cuesByLang[requestedSub] || []
         : [];
 
     return {
-      effectiveMainLang: resolvedMain,
+      effectiveMainLang: requestedMain,
+      loadedLanguages: loaded,
       alignedCues: alignDualSubtitles(mainList, subList),
     };
   }, [cuesByLang, settings.mainLanguage, settings.subLanguage]);
@@ -422,6 +414,7 @@ function ContentApp() {
       platform={platform}
       cues={alignedCues}
       effectiveMainLanguage={effectiveMainLang}
+      loadedLanguages={loadedLanguages}
       currentTime={currentTime}
       availableTracks={tracks}
       settings={settings}

@@ -1,6 +1,6 @@
 {
   "name": "sphinx-extension",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Sphinx — 串流影劇日文語言學習雙字幕 Chrome 擴充功能 (支援 Netflix / HBO Max)",
   "type": "module",
   "scripts": {

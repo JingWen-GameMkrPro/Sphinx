@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { getLanguageDisplayName } from '../core/subtitle-parser';
+import {
+  getLanguageDisplayName,
+  normalizeLanguageCode,
+} from '../core/subtitle-parser';
 import {
   DEFAULT_SETTINGS,
   type SphinxSettings,
@@ -9,6 +12,7 @@ import {
 export interface SettingsModalProps {
   settings: SphinxSettings;
   availableTracks: SubtitleTrackMeta[];
+  loadedLanguages: string[];
   onChange: (patch: Partial<SphinxSettings>) => void;
   onReset: () => void;
   onClose: () => void;
@@ -29,6 +33,7 @@ const TEXT_COLOR_PRESETS = ['#FAFAFA', '#D4D4D8', '#71717A', '#FDE047', '#F472B6
 export function SettingsModal({
   settings,
   availableTracks,
+  loadedLanguages,
   onChange,
   onReset,
   onClose,
@@ -53,7 +58,6 @@ export function SettingsModal({
   }, [onClose]);
 
   const handleDragStart = (e: MouseEvent) => {
-    // Do not start dragging when clicking the close button
     if ((e.target as HTMLElement).closest('button')) return;
     const el = panelRef.current;
     if (!el) return;
@@ -84,10 +88,21 @@ export function SettingsModal({
     window.addEventListener('mouseup', onMouseUp);
   };
 
+  // Determine which languages are actually known/provided on this video
+  const providedSet = new Set<string>();
+  for (const l of loadedLanguages) {
+    providedSet.add(normalizeLanguageCode(l));
+  }
+  for (const tr of availableTracks) {
+    providedSet.add(normalizeLanguageCode(tr.language));
+  }
+  const hasKnownTrackInfo = providedSet.size > 0;
+
   // Build merged list of detected tracks + standard language options
   const trackMap = new Map<string, string>();
   for (const tr of availableTracks) {
-    trackMap.set(tr.language, getLanguageDisplayName(tr.language, tr.label));
+    const norm = normalizeLanguageCode(tr.language);
+    trackMap.set(norm, getLanguageDisplayName(norm, tr.label));
   }
   for (const code of DEFAULT_LANGUAGE_CODES) {
     if (!trackMap.has(code)) {
@@ -96,12 +111,36 @@ export function SettingsModal({
   }
   const languageOptions = Array.from(trackMap.entries());
 
-  const isBottom = settings.dockPosition === 'bottom';
+  const reqMain = normalizeLanguageCode(settings.mainLanguage);
+  const reqSub = normalizeLanguageCode(settings.subLanguage);
+  const isMainMissing = hasKnownTrackInfo && !providedSet.has(reqMain);
+  const isSubMissing =
+    hasKnownTrackInfo && reqSub !== 'none' && !providedSet.has(reqSub);
+
+  const mode = settings.dockPosition;
+  const popoverModeClass =
+    mode === 'bottom'
+      ? 'sphinx-settings-popover--for-bottom'
+      : mode === 'floating'
+      ? 'sphinx-settings-popover--for-floating'
+      : 'sphinx-settings-popover--for-right';
 
   const anchorStyle: Record<string, string> = {
     '--sphinx-width': `${settings.sidebarWidth}px`,
     '--sphinx-height': `${settings.bottomPanelHeight}px`,
   };
+
+  // If floating window was dragged into top-right corner, move default Settings anchor to top-left
+  if (
+    !dragCoords &&
+    mode === 'floating' &&
+    settings.floatingY !== null &&
+    settings.floatingY < 240 &&
+    (settings.floatingX === null || settings.floatingX > window.innerWidth * 0.35)
+  ) {
+    anchorStyle.left = '20px';
+    anchorStyle.right = 'auto';
+  }
 
   if (dragCoords) {
     anchorStyle.left = `${dragCoords.left}px`;
@@ -111,14 +150,12 @@ export function SettingsModal({
     anchorStyle.maxHeight = 'calc(100vh - 24px)';
   }
 
+  const opacityPercent = Math.round((settings.floatingOpacity ?? 0.72) * 100);
+
   return (
     <div
       ref={panelRef}
-      className={
-        isBottom
-          ? 'sphinx-settings-popover sphinx-settings-popover--for-bottom'
-          : 'sphinx-settings-popover sphinx-settings-popover--for-right'
-      }
+      className={`sphinx-settings-popover ${popoverModeClass}`}
       style={anchorStyle}
       onClick={(e) => e.stopPropagation()}
       role="dialog"
@@ -149,7 +186,7 @@ export function SettingsModal({
         </button>
       </div>
 
-      {/* 0. 視窗顯示位置（側邊 / 下方）與動畫 */}
+      {/* 0. 視窗顯示位置（側邊 / 下方 / 浮動）與半透明度、動畫 */}
       <div className="sphinx-section">
         <div className="sphinx-section-title">視窗位置與版面</div>
 
@@ -159,27 +196,62 @@ export function SettingsModal({
             <button
               type="button"
               className={
-                !isBottom
+                mode === 'right'
                   ? 'sphinx-seg-btn sphinx-seg-btn--active'
                   : 'sphinx-seg-btn'
               }
               onClick={() => onChange({ dockPosition: 'right' })}
             >
-              側邊顯示
+              側邊
             </button>
             <button
               type="button"
               className={
-                isBottom
+                mode === 'bottom'
                   ? 'sphinx-seg-btn sphinx-seg-btn--active'
                   : 'sphinx-seg-btn'
               }
               onClick={() => onChange({ dockPosition: 'bottom' })}
             >
-              下方顯示
+              下方
+            </button>
+            <button
+              type="button"
+              className={
+                mode === 'floating'
+                  ? 'sphinx-seg-btn sphinx-seg-btn--active'
+                  : 'sphinx-seg-btn'
+              }
+              onClick={() => onChange({ dockPosition: 'floating' })}
+            >
+              浮動
             </button>
           </div>
         </div>
+
+        {mode === 'floating' && (
+          <div className="sphinx-field">
+            <label className="sphinx-label">背景不透明度</label>
+            <div className="sphinx-range-wrap">
+              <input
+                type="range"
+                aria-label="背景不透明度"
+                className="sphinx-range"
+                min={10}
+                max={95}
+                step={5}
+                value={opacityPercent}
+                onInput={(e) =>
+                  onChange({
+                    floatingOpacity:
+                      Number((e.target as HTMLInputElement).value) / 100,
+                  })
+                }
+              />
+              <span className="sphinx-value-box">{opacityPercent}%</span>
+            </div>
+          </div>
+        )}
 
         <div className="sphinx-field">
           <label className="sphinx-label">開啟動畫</label>
@@ -208,18 +280,28 @@ export function SettingsModal({
           <label className="sphinx-label">語言</label>
           <select
             className="sphinx-select"
+            aria-label="主字幕語言"
             value={settings.mainLanguage}
             onChange={(e) =>
               onChange({ mainLanguage: (e.target as HTMLSelectElement).value })
             }
           >
-            {languageOptions.map(([code, label]) => (
-              <option key={code} value={code}>
-                {label}
-              </option>
-            ))}
+            {languageOptions.map(([code, label]) => {
+              const unavailable = hasKnownTrackInfo && !providedSet.has(code);
+              return (
+                <option key={code} value={code}>
+                  {unavailable ? `${label}（無此字幕）` : label}
+                </option>
+              );
+            })}
           </select>
         </div>
+
+        {isMainMissing && (
+          <div className="sphinx-inline-alert" role="alert">
+            ⚠ 目前影片無提供「{getLanguageDisplayName(reqMain)}」主字幕
+          </div>
+        )}
 
         <div className="sphinx-field">
           <label className="sphinx-label">字體大小</label>
@@ -280,19 +362,29 @@ export function SettingsModal({
           <label className="sphinx-label">語言</label>
           <select
             className="sphinx-select"
+            aria-label="副字幕語言"
             value={settings.subLanguage}
             onChange={(e) =>
               onChange({ subLanguage: (e.target as HTMLSelectElement).value })
             }
           >
             <option value="none">{getLanguageDisplayName('none')}</option>
-            {languageOptions.map(([code, label]) => (
-              <option key={code} value={code}>
-                {label}
-              </option>
-            ))}
+            {languageOptions.map(([code, label]) => {
+              const unavailable = hasKnownTrackInfo && !providedSet.has(code);
+              return (
+                <option key={code} value={code}>
+                  {unavailable ? `${label}（無此字幕）` : label}
+                </option>
+              );
+            })}
           </select>
         </div>
+
+        {isSubMissing && (
+          <div className="sphinx-inline-alert" role="alert">
+            ⚠ 目前影片無提供「{getLanguageDisplayName(reqSub)}」副字幕
+          </div>
+        )}
 
         <div className="sphinx-field">
           <label className="sphinx-label">字體大小</label>

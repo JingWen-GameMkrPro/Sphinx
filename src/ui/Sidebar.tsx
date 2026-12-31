@@ -4,7 +4,10 @@ import {
   findActiveCueIndex,
   getVisibleCueWindow,
 } from '../core/subtitle-aligner';
-import { normalizeLanguageCode } from '../core/subtitle-parser';
+import {
+  getLanguageDisplayName,
+  normalizeLanguageCode,
+} from '../core/subtitle-parser';
 import type {
   AlignedSubtitleCue,
   PlatformType,
@@ -18,6 +21,7 @@ export interface SidebarProps {
   platform: PlatformType;
   cues: AlignedSubtitleCue[];
   effectiveMainLanguage?: string;
+  loadedLanguages?: string[];
   currentTime: number;
   availableTracks: SubtitleTrackMeta[];
   settings: SphinxSettings;
@@ -35,10 +39,23 @@ function formatTimecode(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-/**
- * Extracts current in-flight Y translation (px) from an element's computed transform
- * so rapid consecutive subtitle transitions seamlessly continue mid-flight without snapping.
- */
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '').trim();
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(2)})`;
+  }
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(2)})`;
+  }
+  return hex;
+}
+
 function readCurrentTranslateY(el: HTMLElement): number {
   try {
     const raw = window.getComputedStyle(el).transform;
@@ -66,10 +83,13 @@ const PLATFORM_LABELS: Record<PlatformType, string> = {
   unknown: 'STREAM',
 };
 
+type ResizeEdge = 'left' | 'right' | 'top' | 'bottom';
+
 export function Sidebar({
   platform,
   cues,
   effectiveMainLanguage,
+  loadedLanguages = [],
   currentTime,
   availableTracks,
   settings,
@@ -81,6 +101,7 @@ export function Sidebar({
 }: SidebarProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [resizing, setResizing] = useState(false);
+  const asideRef = useRef<HTMLElement | null>(null);
   const slotsContainerRef = useRef<HTMLDivElement | null>(null);
   const currentSlotRef = useRef<HTMLDivElement | null>(null);
 
@@ -89,7 +110,9 @@ export function Sidebar({
   const prevActiveIndexRef = useRef<number>(-1);
   const animFrameRef = useRef<number | null>(null);
 
-  const isBottom = settings.dockPosition === 'bottom';
+  const mode = settings.dockPosition;
+  const isBottom = mode === 'bottom';
+  const isFloating = mode === 'floating';
   const { activeIndex } = findActiveCueIndex(cues, currentTime);
 
   // FLIP (First, Last, Invert, Play) vertical sliding engine when activeIndex advances
@@ -97,8 +120,7 @@ export function Sidebar({
     const container = slotsContainerRef.current;
     if (!container) return;
 
-    // Center active cue inside scroll container first (for Bottom Mode overflow)
-    if (isBottom && currentSlotRef.current?.scrollIntoView) {
+    if ((isBottom || isFloating) && currentSlotRef.current?.scrollIntoView) {
       currentSlotRef.current.scrollIntoView({
         block: 'center',
         behavior: 'auto',
@@ -109,7 +131,6 @@ export function Sidebar({
       container.querySelectorAll<HTMLElement>('[data-cue-index]')
     );
 
-    // 1. Capture any mid-flight translateY offsets BEFORE clearing inline transforms
     const inFlightOffsets = new Map<number, number>();
     for (const el of slotNodes) {
       const idx = Number(el.dataset.cueIndex);
@@ -121,7 +142,6 @@ export function Sidebar({
       el.style.opacity = '';
     }
 
-    // 2. Measure LAST (new resting layout positions)
     const nextLayoutTops = new Map<number, number>();
     let sampleHeight = 0;
     for (const el of slotNodes) {
@@ -150,7 +170,6 @@ export function Sidebar({
       return;
     }
 
-    // 3. Compute INVERT deltas for surviving cues, plus average delta for newly entering edge cues
     const deltas = new Map<number, number>();
     let deltaSum = 0;
     let deltaCount = 0;
@@ -172,7 +191,6 @@ export function Sidebar({
         ? deltaSum / deltaCount
         : (indexStep > 0 ? 1 : -1) * fallbackDistance;
 
-    // Apply initial inverted transform synchronously BEFORE browser paint
     const animatedEls: Array<{ el: HTMLElement; isEntering: boolean }> = [];
     for (const el of slotNodes) {
       const idx = Number(el.dataset.cueIndex);
@@ -180,7 +198,6 @@ export function Sidebar({
       const isEntering = !deltas.has(idx);
       const dy = deltas.get(idx) ?? sharedDelta;
 
-      // Clamp maximum travel distance on huge timeline jumps so motion stays crisp & readable
       const clampedDy = Math.max(-220, Math.min(220, dy));
       el.style.transform = `translate3d(0, ${clampedDy.toFixed(1)}px, 0)`;
       if (isEntering) {
@@ -189,14 +206,12 @@ export function Sidebar({
       animatedEls.push({ el, isEntering });
     }
 
-    // Force style flush so initial inverted transform commits before transition starts
     void container.offsetHeight;
 
     if (animFrameRef.current !== null) {
       cancelAnimationFrame(animFrameRef.current);
     }
 
-    // 4. PLAY smooth GPU-composited glide to resting positions
     animFrameRef.current = requestAnimationFrame(() => {
       animFrameRef.current = null;
       for (const { el, isEntering } of animatedEls) {
@@ -211,6 +226,7 @@ export function Sidebar({
   }, [
     activeIndex,
     isBottom,
+    isFloating,
     settings.animationEnabled,
     settings.visibleSubtitleCount,
     cues.length,
@@ -221,18 +237,25 @@ export function Sidebar({
   }
 
   if (settings.sidebarCollapsed) {
+    const collapsedClass = isBottom
+      ? 'sphinx-collapsed-tab sphinx-collapsed-tab--bottom'
+      : isFloating
+      ? 'sphinx-collapsed-tab sphinx-collapsed-tab--floating'
+      : 'sphinx-collapsed-tab sphinx-collapsed-tab--right';
+    const collapsedLabel = isBottom
+      ? '⇧ SPHINX 字幕'
+      : isFloating
+      ? '❐ SPHINX 字幕'
+      : '⇤ SPHINX 字幕';
+
     return (
       <button
         type="button"
-        className={
-          isBottom
-            ? 'sphinx-collapsed-tab sphinx-collapsed-tab--bottom'
-            : 'sphinx-collapsed-tab sphinx-collapsed-tab--right'
-        }
+        className={collapsedClass}
         onClick={() => onUpdateSettings({ sidebarCollapsed: false })}
         title="展開 Sphinx 雙字幕區"
       >
-        <span>{isBottom ? '⇧ SPHINX 字幕' : '⇤ SPHINX 字幕'}</span>
+        <span>{collapsedLabel}</span>
       </button>
     );
   }
@@ -242,18 +265,129 @@ export function Sidebar({
     activeIndex,
     settings.visibleSubtitleCount
   );
+  const requestedMainLang = normalizeLanguageCode(settings.mainLanguage);
   const resolvedMainLang = normalizeLanguageCode(
     effectiveMainLanguage || settings.mainLanguage
   );
   const resolvedSubLang = normalizeLanguageCode(settings.subLanguage);
   const showSub = resolvedSubLang !== 'none';
 
-  const handleResizeStart = (e: MouseEvent) => {
+  // Detect missing selected languages (Main & Sub)
+  const normLoaded = new Set(
+    loadedLanguages.map((l) => normalizeLanguageCode(l)).filter((l) => l !== 'unknown')
+  );
+  const normTrackLangs = new Set(
+    availableTracks
+      .map((t) => normalizeLanguageCode(t.language))
+      .filter((l) => l !== 'unknown')
+  );
+  const allKnownLangs = Array.from(new Set([...normLoaded, ...normTrackLangs]));
+  const hasAnyTrackKnowledge = allKnownLangs.length > 0;
+
+  const isMainMissing =
+    hasAnyTrackKnowledge &&
+    cues.length === 0 &&
+    !normLoaded.has(requestedMainLang);
+  const isMainInTrackList = normTrackLangs.has(requestedMainLang);
+
+  const isSubMissing =
+    hasAnyTrackKnowledge &&
+    showSub &&
+    resolvedSubLang !== resolvedMainLang &&
+    !normLoaded.has(resolvedSubLang);
+  const isSubInTrackList = normTrackLangs.has(resolvedSubLang);
+
+  const alternativeSubLangs = allKnownLangs.filter(
+    (code) => code !== resolvedMainLang && code !== resolvedSubLang
+  );
+
+  // Floating window drag handler (header drag)
+  const handleFloatingDragStart = (e: MouseEvent) => {
+    if (!isFloating) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    const el = asideRef.current;
+    if (!el) return;
+
     e.preventDefault();
-    setResizing(true);
+    const rect = el.getBoundingClientRect();
+    const offsetX = e.clientX - rect.left;
+    const offsetY = e.clientY - rect.top;
 
     const onMouseMove = (moveEvent: MouseEvent) => {
-      if (isBottom) {
+      const nextX = Math.round(
+        Math.max(
+          8,
+          Math.min(window.innerWidth - rect.width - 8, moveEvent.clientX - offsetX)
+        )
+      );
+      const nextY = Math.round(
+        Math.max(
+          8,
+          Math.min(window.innerHeight - rect.height - 8, moveEvent.clientY - offsetY)
+        )
+      );
+      onUpdateSettings({ floatingX: nextX, floatingY: nextY });
+    };
+
+    const onMouseUp = () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  };
+
+  // Edge drag-to-resize handler for Right, Bottom, and Floating modes
+  const handleResizeStart = (edge: ResizeEdge, e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setResizing(true);
+
+    const startRect = asideRef.current?.getBoundingClientRect();
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      if (isFloating && startRect) {
+        if (edge === 'right') {
+          const nextW = Math.round(
+            Math.max(320, Math.min(1200, moveEvent.clientX - startRect.left))
+          );
+          onUpdateSettings({
+            floatingWidth: nextW,
+            floatingX: Math.round(startRect.left),
+            floatingY: Math.round(startRect.top),
+          });
+        } else if (edge === 'left') {
+          const rightEdge = startRect.right;
+          const nextW = Math.round(
+            Math.max(320, Math.min(1200, rightEdge - moveEvent.clientX))
+          );
+          onUpdateSettings({
+            floatingWidth: nextW,
+            floatingX: Math.round(rightEdge - nextW),
+            floatingY: Math.round(startRect.top),
+          });
+        } else if (edge === 'bottom') {
+          const nextH = Math.round(
+            Math.max(150, Math.min(600, moveEvent.clientY - startRect.top))
+          );
+          onUpdateSettings({
+            floatingHeight: nextH,
+            floatingX: Math.round(startRect.left),
+            floatingY: Math.round(startRect.top),
+          });
+        } else if (edge === 'top') {
+          const bottomEdge = startRect.bottom;
+          const nextH = Math.round(
+            Math.max(150, Math.min(600, bottomEdge - moveEvent.clientY))
+          );
+          onUpdateSettings({
+            floatingHeight: nextH,
+            floatingX: Math.round(startRect.left),
+            floatingY: Math.round(bottomEdge - nextH),
+          });
+        }
+      } else if (isBottom) {
         const nextHeight = Math.round(
           Math.max(160, Math.min(460, window.innerHeight - moveEvent.clientY))
         );
@@ -276,34 +410,90 @@ export function Sidebar({
     window.addEventListener('mouseup', onMouseUp);
   };
 
+  const floatAlpha = Math.max(0.1, Math.min(0.95, settings.floatingOpacity ?? 0.72));
+  const hasCustomFloatPos =
+    isFloating && settings.floatingX !== null && settings.floatingY !== null;
+
+  const asideClass = isBottom
+    ? 'sphinx-sidebar sphinx-sidebar--bottom'
+    : isFloating
+    ? `sphinx-sidebar sphinx-sidebar--floating${
+        hasCustomFloatPos ? '' : ' sphinx-sidebar--floating-default-pos'
+      }`
+    : 'sphinx-sidebar sphinx-sidebar--right';
+
+  const asideStyle: Record<string, string> = {
+    '--sphinx-width': `${settings.sidebarWidth}px`,
+    '--sphinx-height': `${settings.bottomPanelHeight}px`,
+    '--sphinx-float-w': `${settings.floatingWidth ?? 640}px`,
+    '--sphinx-float-h': `${settings.floatingHeight ?? 250}px`,
+    '--sphinx-float-alpha': String(floatAlpha),
+  };
+
+  if (hasCustomFloatPos) {
+    const maxW = typeof window !== 'undefined' ? window.innerWidth - 120 : 1200;
+    const maxH = typeof window !== 'undefined' ? window.innerHeight - 80 : 800;
+    asideStyle.left = `${Math.max(8, Math.min(maxW, settings.floatingX!))}px`;
+    asideStyle.top = `${Math.max(8, Math.min(maxH, settings.floatingY!))}px`;
+  }
+
+  const activeRowBg = isFloating
+    ? hexToRgba(settings.currentBgColor, Math.min(0.95, floatAlpha * 0.85 + 0.1))
+    : settings.currentBgColor;
+
   return (
     <>
-      <aside
-        className={
-          isBottom
-            ? 'sphinx-sidebar sphinx-sidebar--bottom'
-            : 'sphinx-sidebar sphinx-sidebar--right'
-        }
-        style={
-          {
-            '--sphinx-width': `${settings.sidebarWidth}px`,
-            '--sphinx-height': `${settings.bottomPanelHeight}px`,
-          } as Record<string, string>
-        }
-      >
-        {/* Edge Drag-to-Resize Handle */}
-        <div
-          className={`sphinx-resize-handle ${
-            isBottom
-              ? 'sphinx-resize-handle--top'
-              : 'sphinx-resize-handle--left'
-          }${resizing ? ' sphinx-resize-handle--active' : ''}`}
-          onMouseDown={handleResizeStart}
-          title={isBottom ? '上下拖曳調整字幕區高度' : '左右拖曳調整側邊欄寬度'}
-        />
+      <aside ref={asideRef} className={asideClass} style={asideStyle}>
+        {/* Edge Drag-to-Resize Handles */}
+        {isFloating ? (
+          <>
+            <div
+              className={`sphinx-resize-handle sphinx-resize-handle--left${
+                resizing ? ' sphinx-resize-handle--active' : ''
+              }`}
+              onMouseDown={(e) => handleResizeStart('left', e)}
+            />
+            <div
+              className={`sphinx-resize-handle sphinx-resize-handle--right${
+                resizing ? ' sphinx-resize-handle--active' : ''
+              }`}
+              onMouseDown={(e) => handleResizeStart('right', e)}
+            />
+            <div
+              className={`sphinx-resize-handle sphinx-resize-handle--top${
+                resizing ? ' sphinx-resize-handle--top sphinx-resize-handle--active' : ''
+              }`}
+              onMouseDown={(e) => handleResizeStart('top', e)}
+            />
+            <div
+              className={`sphinx-resize-handle sphinx-resize-handle--bottom-left${
+                resizing ? ' sphinx-resize-handle--active' : ''
+              }`}
+              onMouseDown={(e) => handleResizeStart('bottom', e)}
+            />
+          </>
+        ) : (
+          <div
+            className={`sphinx-resize-handle ${
+              isBottom
+                ? 'sphinx-resize-handle--top'
+                : 'sphinx-resize-handle--left'
+            }${resizing ? ' sphinx-resize-handle--active' : ''}`}
+            onMouseDown={(e) =>
+              handleResizeStart(isBottom ? 'top' : 'left', e)
+            }
+            title={
+              isBottom ? '上下拖曳調整字幕區高度' : '左右拖曳調整側邊欄寬度'
+            }
+          />
+        )}
 
         {/* Editorial Monochrome Top Bar */}
-        <header className="sphinx-header">
+        <header
+          className="sphinx-header"
+          onMouseDown={isFloating ? handleFloatingDragStart : undefined}
+          title={isFloating ? '按住標題列可自由拖曳浮動字幕視窗' : undefined}
+        >
           <div className="sphinx-brand">
             <span className="sphinx-logo-box">S</span>
             <span className="sphinx-brand-name">SPHINX</span>
@@ -311,6 +501,9 @@ export function Sidebar({
               <span className="sphinx-badge-dot" />
               {PLATFORM_LABELS[platform]}
             </span>
+            {isFloating && (
+              <span className="sphinx-drag-hint">⋮⋮ 可拖曳</span>
+            )}
           </div>
 
           <div className="sphinx-header-actions">
@@ -323,32 +516,105 @@ export function Sidebar({
               }}
               title="收合字幕視窗"
             >
-              {isBottom ? '收合 ⇩' : '收合 ⇥'}
+              {isBottom ? '收合 ⇩' : isFloating ? '收合 ✕' : '收合 ⇥'}
             </button>
           </div>
         </header>
+
+        {/* Missing Sub-Subtitle Warning Strip */}
+        {isSubMissing && cues.length > 0 && (
+          <div className="sphinx-lang-warning" role="status">
+            <div className="sphinx-lang-warning-text">
+              <span className="sphinx-lang-warning-dot" />
+              <span>
+                {isSubInTrackList
+                  ? `尚未載入「${getLanguageDisplayName(resolvedSubLang)}」副字幕（請於播放器開啟一次該軌道）`
+                  : `目前影片無「${getLanguageDisplayName(resolvedSubLang)}」副字幕`}
+              </span>
+            </div>
+            <div className="sphinx-quick-pills">
+              {alternativeSubLangs.slice(0, 2).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  className="sphinx-quick-pill"
+                  onClick={() => onUpdateSettings({ subLanguage: code })}
+                >
+                  改用 {getLanguageDisplayName(code).split(' ')[0]}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="sphinx-quick-pill"
+                onClick={() => onUpdateSettings({ subLanguage: 'none' })}
+              >
+                關閉副字幕
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Main Subtitle Teleprompter Area */}
         <div className="sphinx-stage">
           <div className="sphinx-slots-scroll">
             <div className="sphinx-slots-inner" ref={slotsContainerRef}>
               {cues.length === 0 ? (
-                <div className="sphinx-empty-state">
-                  <div className="sphinx-empty-tag">
-                    <span className="sphinx-badge-dot" />
-                    WAITING FOR SUBTITLES
+                isMainMissing ? (
+                  <div className="sphinx-empty-state" role="alert">
+                    <div className="sphinx-empty-tag sphinx-empty-tag--warn">
+                      <span
+                        className="sphinx-badge-dot"
+                        style={{ background: '#FDE047' }}
+                      />
+                      SUBTITLE NOT AVAILABLE
+                    </div>
+                    <h2 className="sphinx-empty-title">
+                      {isMainInTrackList
+                        ? `尚未載入「${getLanguageDisplayName(requestedMainLang)}」主字幕`
+                        : `目前影片無「${getLanguageDisplayName(requestedMainLang)}」主字幕`}
+                    </h2>
+                    <div className="sphinx-motif">
+                      <span className="sphinx-motif-bar" />
+                      <span className="sphinx-motif-square" />
+                    </div>
+                    <p className="sphinx-empty-desc">
+                      {isMainInTrackList
+                        ? '偵測到此影片支援該語言字幕，請在串流播放器的字幕選單點選一次該語言以載入，或改選以下已就緒語言：'
+                        : '此影片未提供您目前設定的主字幕語言，請點擊下方按鈕切換至本片支援的字幕語言：'}
+                    </p>
+                    <div className="sphinx-quick-pills">
+                      {allKnownLangs.map((code) => (
+                        <button
+                          key={code}
+                          type="button"
+                          className="sphinx-quick-pill"
+                          onClick={() =>
+                            onUpdateSettings({ mainLanguage: code })
+                          }
+                        >
+                          切換為 {getLanguageDisplayName(code)}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <h2 className="sphinx-empty-title">等待串流字幕載入中</h2>
-                  <div className="sphinx-motif">
-                    <span className="sphinx-motif-bar" />
-                    <span className="sphinx-motif-square" />
+                ) : (
+                  <div className="sphinx-empty-state">
+                    <div className="sphinx-empty-tag">
+                      <span className="sphinx-badge-dot" />
+                      WAITING FOR SUBTITLES
+                    </div>
+                    <h2 className="sphinx-empty-title">等待串流字幕載入中</h2>
+                    <div className="sphinx-motif">
+                      <span className="sphinx-motif-bar" />
+                      <span className="sphinx-motif-square" />
+                    </div>
+                    <p className="sphinx-empty-desc">
+                      請在 Netflix 或 HBO Max
+                      播放器的字幕選單開啟日文或中文字幕軌道，Sphinx
+                      將自動攔截雙語時間軸並標註漢字平假名。
+                    </p>
                   </div>
-                  <p className="sphinx-empty-desc">
-                    請在 Netflix 或 HBO Max
-                    播放器的字幕選單開啟日文或中文字幕軌道，Sphinx
-                    將自動攔截雙語時間軸並標註漢字平假名。
-                  </p>
-                </div>
+                )
               ) : (
                 slots.map((slot) => {
                   if (!slot.cue) {
@@ -379,7 +645,7 @@ export function Sidebar({
                       }
                       style={
                         isCurrent
-                          ? { backgroundColor: settings.currentBgColor }
+                          ? { backgroundColor: activeRowBg }
                           : undefined
                       }
                       onClick={(e) => {
@@ -459,6 +725,8 @@ export function Sidebar({
                       ? `${(analyzer.getDictionarySize() / 1000).toFixed(1)}K`
                       : '載入中'
                   }`
+                : isMainMissing
+                ? 'NO TRACK'
                 : 'READY'}
             </span>
 
@@ -482,12 +750,11 @@ export function Sidebar({
         </div>
       </aside>
 
-      {/* Rendered outside <aside> so the Settings panel floats cleanly BESIDE / ABOVE
-          the subtitle area without blocking live subtitle preview! */}
       {settingsOpen && (
         <SettingsModal
           settings={settings}
           availableTracks={availableTracks}
+          loadedLanguages={loadedLanguages}
           onChange={onUpdateSettings}
           onReset={onResetSettings}
           onClose={() => setSettingsOpen(false)}

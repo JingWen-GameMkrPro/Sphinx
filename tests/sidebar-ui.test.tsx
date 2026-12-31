@@ -111,10 +111,10 @@ describe('Sidebar UI & Settings Specification Compliance', () => {
         expect(dialog.textContent || '').not.toContain('側邊欄寬度');
         expect(aside.querySelector('.sphinx-header')?.textContent || '').not.toContain('⇄');
 
-        // Switch dock position from right -> bottom inside Settings
+        // Switch dock position from right -> bottom -> floating inside Settings
         const bottomBtn = Array.from(
           dialog.querySelectorAll<HTMLButtonElement>('.sphinx-seg-btn')
-        ).find((b) => b.textContent?.includes('下方顯示'));
+        ).find((b) => b.textContent?.trim() === '下方');
         expect(bottomBtn).toBeDefined();
         bottomBtn!.click();
 
@@ -125,65 +125,116 @@ describe('Sidebar UI & Settings Specification Compliance', () => {
           expect(updatedAside.classList.contains('sphinx-sidebar--bottom')).toBe(true);
           expect(updatedDialog.classList.contains('sphinx-settings-popover--for-bottom')).toBe(true);
 
-          // Verify "開啟動畫" toggle is present & enabled by default, and can be toggled off
-          expect(currentSettings.animationEnabled).toBe(true);
-          expect(
-            container.querySelectorAll('.sphinx-slot--animated').length
-          ).toBeGreaterThan(0);
-
-          const animToggleBtn = updatedDialog.querySelector(
-            'button[aria-label="開啟動畫"]'
-          ) as HTMLButtonElement;
-          expect(animToggleBtn).not.toBeNull();
-          animToggleBtn.click();
-
-          // Click '+' stepper to change visibleSubtitleCount from 5 -> 6 while previewing live
-          const plusBtn = container.querySelector(
-            'button[aria-label="增加字幕數量"]'
-          ) as HTMLButtonElement;
-          plusBtn.click();
+          // Now switch to '浮動' mode and verify translucent overlay & opacity slider
+          const floatBtn = Array.from(
+            updatedDialog.querySelectorAll<HTMLButtonElement>('.sphinx-seg-btn')
+          ).find((b) => b.textContent?.trim() === '浮動');
+          expect(floatBtn).toBeDefined();
+          floatBtn!.click();
 
           setTimeout(() => {
-            expect(currentSettings.animationEnabled).toBe(false);
-            expect(container.querySelectorAll('.sphinx-slot--animated')).toHaveLength(0);
-            expect(currentSettings.visibleSubtitleCount).toBe(6);
-            expect(container.querySelectorAll('.sphinx-slot')).toHaveLength(6);
-            // Verify Chinese sub-lines NEVER get Japanese <ruby> furigana annotations
-            const subLines = container.querySelectorAll('.sphinx-sub-line, .sphinx-other-sub-line');
-            subLines.forEach((subEl) => {
-              expect(subEl.querySelectorAll('ruby').length).toBe(0);
-            });
+            expect(currentSettings.dockPosition).toBe('floating');
+            const floatAside = container.querySelector('aside.sphinx-sidebar') as HTMLElement;
+            const floatDialog = container.querySelector('.sphinx-settings-popover') as HTMLElement;
+            expect(floatAside.classList.contains('sphinx-sidebar--floating')).toBe(true);
+            expect(floatDialog.classList.contains('sphinx-settings-popover--for-floating')).toBe(true);
 
-            // Switch effectiveMainLanguage to zh-Hant and verify 0 <ruby> tags on Chinese main lines
-            domRender(
-              <Sidebar
-                platform="netflix"
-                cues={[
-                  {
-                    id: 'zh-only',
-                    startTime: 8,
-                    endTime: 12,
-                    mainText: '我的名字叫做田中亞希子',
-                    subText: '',
-                  },
-                ]}
-                effectiveMainLanguage="zh-Hant"
-                currentTime={9.0}
-                availableTracks={[{ id: 'zh-Hant', language: 'zh-Hant', label: '繁體中文' }]}
-                settings={currentSettings}
-                analyzer={analyzer}
-                analyzerVersion={1}
-                onSeek={onSeek}
-                onUpdateSettings={() => {}}
-                onResetSettings={() => {}}
-              />,
-              container
-            );
-            expect(container.querySelectorAll('ruby').length).toBe(0);
+            const opacityInput = floatDialog.querySelector(
+              'input[aria-label="背景不透明度"]'
+            ) as HTMLInputElement;
+            expect(opacityInput).not.toBeNull();
+            opacityInput.value = '45';
+            opacityInput.dispatchEvent(new Event('input', { bubbles: true }));
+            expect(currentSettings.floatingOpacity).toBeCloseTo(0.45);
 
-            domRender(null, container);
-            container.remove();
-            resolve();
+            // Verify "開啟動畫" toggle is present & enabled by default, and can be toggled off
+            expect(currentSettings.animationEnabled).toBe(true);
+            expect(
+              container.querySelectorAll('.sphinx-slot--animated').length
+            ).toBeGreaterThan(0);
+
+            const animToggleBtn = floatDialog.querySelector(
+              'button[aria-label="開啟動畫"]'
+            ) as HTMLButtonElement;
+            expect(animToggleBtn).not.toBeNull();
+            animToggleBtn.click();
+
+            // Click '+' stepper to change visibleSubtitleCount from 5 -> 6 while previewing live
+            const plusBtn = container.querySelector(
+              'button[aria-label="增加字幕數量"]'
+            ) as HTMLButtonElement;
+            plusBtn.click();
+
+            setTimeout(() => {
+              expect(currentSettings.animationEnabled).toBe(false);
+              expect(container.querySelectorAll('.sphinx-slot--animated')).toHaveLength(0);
+              expect(currentSettings.visibleSubtitleCount).toBe(6);
+              expect(container.querySelectorAll('.sphinx-slot')).toHaveLength(6);
+
+              // Verify Chinese sub-lines NEVER get Japanese <ruby> furigana annotations
+              const subLines = container.querySelectorAll('.sphinx-sub-line, .sphinx-other-sub-line');
+              subLines.forEach((subEl) => {
+                expect(subEl.querySelectorAll('ruby').length).toBe(0);
+              });
+
+              // Switch effectiveMainLanguage to zh-Hant and verify 0 <ruby> tags on Chinese main lines
+              domRender(
+                <Sidebar
+                  platform="netflix"
+                  cues={[
+                    {
+                      id: 'zh-only',
+                      startTime: 8,
+                      endTime: 12,
+                      mainText: '我的名字叫做田中亞希子',
+                      subText: '',
+                    },
+                  ]}
+                  effectiveMainLanguage="zh-Hant"
+                  loadedLanguages={['zh-Hant']}
+                  currentTime={9.0}
+                  availableTracks={[{ id: 'zh-Hant', language: 'zh-Hant', label: '繁體中文' }]}
+                  settings={{ ...currentSettings, mainLanguage: 'zh-Hant', subLanguage: 'ko' }}
+                  analyzer={analyzer}
+                  analyzerVersion={1}
+                  onSeek={onSeek}
+                  onUpdateSettings={() => {}}
+                  onResetSettings={() => {}}
+                />,
+                container
+              );
+              expect(container.querySelectorAll('ruby').length).toBe(0);
+              // Missing sub-language ('ko') must show warning banner
+              expect(container.textContent || '').toContain('目前影片無「한국어 (Korean)」副字幕');
+
+              // Missing main-language ('ko') must show missing-main-subtitle prompt & quick-switch pills
+              domRender(
+                <Sidebar
+                  platform="netflix"
+                  cues={[]}
+                  effectiveMainLanguage="ko"
+                  loadedLanguages={['ja', 'zh-Hant']}
+                  currentTime={9.0}
+                  availableTracks={[
+                    { id: 'ja', language: 'ja', label: '日本語' },
+                    { id: 'zh-Hant', language: 'zh-Hant', label: '繁體中文' },
+                  ]}
+                  settings={{ ...currentSettings, mainLanguage: 'ko', subLanguage: 'zh-Hant' }}
+                  analyzer={analyzer}
+                  analyzerVersion={1}
+                  onSeek={onSeek}
+                  onUpdateSettings={() => {}}
+                  onResetSettings={() => {}}
+                />,
+                container
+              );
+              expect(container.textContent || '').toContain('目前影片無「한국어 (Korean)」主字幕');
+              expect(container.textContent || '').toContain('切換為 日本語');
+
+              domRender(null, container);
+              container.remove();
+              resolve();
+            }, 20);
           }, 20);
         }, 20);
       }, 20);

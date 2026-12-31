@@ -34,11 +34,11 @@
 * 每次功能更新與修正皆自動遞增版本編號
 
 ## 目前版本與技術架構
-* **目前版本**：`v0.3.1`
+* **目前版本**：`v0.4.0`
 * **核心技術棧**：Chrome Extension Manifest V3 + TypeScript + Preact (3KB) + Shadow DOM (瑞士極簡深色模式 Dark Editorial UI) + esbuild + Vitest
 * **雙世界橋接架構 (`MAIN` + `ISOLATED`)**：
   * `page-bridge.js` (`world: "MAIN"`, `document_start`)：攔截 Netflix `timedtexttracks` 與 TTML/WebVTT/fMP4 (`stpp`/`wvtt`) 字幕封包、以完整 URL／Token + `xml:lang` + 真假名字元比例三重校驗隔離中日雙軌（並自動過濾強制敘事軌道、支援 Cadmium 雙軌自動預載）、採集 HBO Max HTML5 `video.textTracks`，並透過 Netflix Cadmium Player API (`player.seek(ms)`) 與 HTML5 `currentTime` 實現防崩潰時間跳轉。
-  * `content.js` (`world: "ISOLATED"`, `document_idle`)：採用非破壞式 CSS Dock 雙向並排佈局（支援**側邊 `right`／下方 `bottom`** 切換、邊緣拖曳縮放與全螢幕 `fullscreenchange` 相容）與 Shadow DOM 樣式隔離，設定視窗採無遮擋外部浮動定位與可拖曳設計，字幕推進採用 **FLIP (`translate3d`) GPU 硬體加速平滑上下滑動動畫**，且僅在目前活躍字幕索引變更時觸發 UI 重繪。
+  * `content.js` (`world: "ISOLATED"`, `document_idle`)：支援**側邊 `right`／下方 `bottom`／半透明浮動 `floating`** 三模式切換（浮動模式採 `rgba` 獨立背景不透明度與高對比文字陰影、支援自由拖曳與四邊縮放）、無遮擋可拖曳設定視窗、缺少選定語言字幕即時提示與快捷切換，以及 **FLIP (`translate3d`) GPU 硬體加速平滑上下滑動動畫**。
 * **離線日文解析與日中辭典**：
   * 採用 Kuromoji (IPADIC) 搭配瀏覽器原生 `DecompressionStream('gzip')` 載入器與送り仮名分離演算法，嚴格僅針對日文軌道產生 `<ruby>` 平假名標註。
   * 透過 `scripts/build-dict.mjs` 自動收錄並使用 OpenCC (`cn -> twp`) 轉換編譯 12,684 筆繁體中文日中辭典（`public/data/ja-zh-dict.json`），支援單字游標懸浮即時查閱。
@@ -67,3 +67,11 @@
 ## v0.3.0 的調整 (已於 v0.3.1 完成精簡)
  - 精簡測試頁標題列：左上角品牌名稱移除 `Stream Lab` 僅保留 `Sphinx`，並刪除頂部右側狀態標籤列（`NETFLIX READY` / `HBO MAX READY` / `KUROMOJI ACTIVE`）。
  - 精簡設定視窗與字幕區標題列：移除設定視窗內的「側邊欄寬度／下方視窗高度」滑桿欄位（保留邊緣直接拖曳縮放），並移除字幕區右上角重複的「⇄ 下方／側邊」切換按鈕（統一由設定視窗控制）。
+
+## v0.3.1 的調整 (已於 v0.4.0 完成實作)
+ - 除了下方、側邊，新支援浮動模式
+   - 視窗會以半透明 (數值可以透過設定調整) 效果出現在串流畫面上方
+   - **實作**：新增 `dockPosition: 'floating'`（浮動模式，不壓縮原串流畫面）與 `floatingOpacity`（10%～95% 背景不透明度滑桿，以 `rgba` 獨立調整底色並保留 100% 文字與平假名銳利度，支援標題列自由拖曳與四邊縮放）。
+ - 若無選定語言字幕，請提示
+   - **實作**：移除無聲替換其他語言的舊行為，當影片未提供或尚未載入所選的主／副字幕語言時，於字幕區與設定下拉選單即時顯示明確提示訊息，並提供本片可用語言的一鍵切換按鈕。
+  

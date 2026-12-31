@@ -1,7 +1,8 @@
 /**
  * Scoped Shadow DOM stylesheet implementing:
- *  - Dual layout modes: Right Sidebar (`right`) & Bottom Panel (`bottom`)
+ *  - Triple layout modes: Right Sidebar (`right`), Bottom Panel (`bottom`), & Translucent Floating Overlay (`floating`)
  *  - Non-occluding floating Settings Panel (positioned outside the subtitle panel + draggable)
+ *  - Missing subtitle language warning banners & quick-switch pills
  *  - Dark Mode Swiss Editorial Monochrome design language
  */
 export const SIDEBAR_STYLES = `
@@ -18,7 +19,7 @@ export const SIDEBAR_STYLES = `
     box-sizing: border-box;
   }
 
-  /* === Main Subtitle Dock Container === */
+  /* === Main Subtitle Container === */
   .sphinx-sidebar {
     position: fixed;
     background: #0A0A0A;
@@ -48,6 +49,23 @@ export const SIDEBAR_STYLES = `
     border-top: 1px solid #27272A;
   }
 
+  /* Translucent Floating Overlay Mode (uses rgba surface alpha so text & furigana stay 100% crisp) */
+  .sphinx-sidebar--floating {
+    width: var(--sphinx-float-w, 640px);
+    height: var(--sphinx-float-h, 250px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+    background: rgba(10, 10, 10, var(--sphinx-float-alpha, 0.72));
+    border: 1px solid rgba(250, 250, 250, 0.24);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+  }
+
+  .sphinx-sidebar--floating-default-pos {
+    left: 50%;
+    bottom: 72px;
+    transform: translateX(-50%);
+  }
+
   /* Edge Drag-to-Resize Handles */
   .sphinx-resize-handle {
     position: absolute;
@@ -69,10 +87,26 @@ export const SIDEBAR_STYLES = `
     cursor: ew-resize;
   }
 
+  .sphinx-resize-handle--right {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 5px;
+    cursor: ew-resize;
+  }
+
   .sphinx-resize-handle--top {
     top: 0;
     left: 0;
     right: 0;
+    height: 5px;
+    cursor: ns-resize;
+  }
+
+  .sphinx-resize-handle--bottom-left {
+    left: 0;
+    bottom: 0;
+    right: 110px;
     height: 5px;
     cursor: ns-resize;
   }
@@ -123,6 +157,19 @@ export const SIDEBAR_STYLES = `
     transform: translateY(-2px);
   }
 
+  .sphinx-collapsed-tab--floating {
+    right: 24px;
+    bottom: 24px;
+    box-shadow: 4px 4px 0px #000000;
+  }
+
+  .sphinx-collapsed-tab--floating:hover {
+    background: #FAFAFA;
+    color: #0A0A0A;
+    border-color: #FAFAFA;
+    transform: translateY(-2px);
+  }
+
   /* Editorial Dark Header */
   .sphinx-header {
     height: 46px;
@@ -139,6 +186,19 @@ export const SIDEBAR_STYLES = `
     height: 36px;
     min-height: 36px;
     padding: 0 16px;
+  }
+
+  .sphinx-sidebar--floating .sphinx-header {
+    height: 34px;
+    min-height: 34px;
+    padding: 0 14px;
+    background: rgba(10, 10, 10, min(0.95, calc(var(--sphinx-float-alpha, 0.72) + 0.12)));
+    border-bottom: 1px solid rgba(250, 250, 250, 0.14);
+    cursor: grab;
+  }
+
+  .sphinx-sidebar--floating .sphinx-header:active {
+    cursor: grabbing;
   }
 
   .sphinx-brand {
@@ -159,6 +219,12 @@ export const SIDEBAR_STYLES = `
     line-height: 1;
     color: #FAFAFA;
     background: #0A0A0A;
+  }
+
+  .sphinx-sidebar--floating .sphinx-logo-box {
+    width: 19px;
+    height: 19px;
+    font-size: 11px;
   }
 
   .sphinx-brand-name {
@@ -218,6 +284,62 @@ export const SIDEBAR_STYLES = `
     border-color: #FAFAFA;
   }
 
+  /* Missing Sub-Language Warning Strip */
+  .sphinx-lang-warning {
+    padding: 8px 14px;
+    background: rgba(24, 24, 29, 0.96);
+    border-bottom: 1px solid #52525B;
+    border-left: 3px solid #FDE047;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: #F4F4F5;
+    z-index: 20;
+  }
+
+  .sphinx-lang-warning-text {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+  }
+
+  .sphinx-lang-warning-dot {
+    width: 6px;
+    height: 6px;
+    background: #FDE047;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  .sphinx-quick-pills {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .sphinx-quick-pill {
+    background: #121216;
+    color: #FAFAFA;
+    border: 1px solid #52525B;
+    padding: 2px 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  }
+
+  .sphinx-quick-pill:hover {
+    background: #FAFAFA;
+    color: #0A0A0A;
+    border-color: #FAFAFA;
+  }
+
   /* Centered Subtitle Stage */
   .sphinx-stage {
     position: relative;
@@ -234,12 +356,13 @@ export const SIDEBAR_STYLES = `
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: thin;
-    scrollbar-color: #27272A #0A0A0A;
+    scrollbar-color: #27272A transparent;
     padding: 12px 0 60px 0;
   }
 
-  .sphinx-sidebar--bottom .sphinx-slots-scroll {
-    padding: 6px 0 10px 0;
+  .sphinx-sidebar--bottom .sphinx-slots-scroll,
+  .sphinx-sidebar--floating .sphinx-slots-scroll {
+    padding: 6px 0 12px 0;
   }
 
   .sphinx-slots-scroll::-webkit-scrollbar {
@@ -247,11 +370,11 @@ export const SIDEBAR_STYLES = `
   }
 
   .sphinx-slots-scroll::-webkit-scrollbar-track {
-    background: #0A0A0A;
+    background: transparent;
   }
 
   .sphinx-slots-scroll::-webkit-scrollbar-thumb {
-    background: #27272A;
+    background: #3F3F46;
   }
 
   .sphinx-slots-inner {
@@ -286,12 +409,17 @@ export const SIDEBAR_STYLES = `
     min-height: 44px;
   }
 
+  .sphinx-sidebar--floating .sphinx-slot {
+    padding: 6px 104px;
+    min-height: 42px;
+  }
+
   .sphinx-slot--clickable {
     cursor: pointer;
   }
 
   .sphinx-slot--other.sphinx-slot--clickable:hover {
-    background: #141418;
+    background: rgba(250, 250, 250, 0.05);
   }
 
   .sphinx-slot--current {
@@ -305,13 +433,18 @@ export const SIDEBAR_STYLES = `
     padding: 10px 128px;
   }
 
+  .sphinx-sidebar--floating .sphinx-slot--current {
+    padding: 9px 104px;
+  }
+
   .sphinx-slot--empty {
     pointer-events: none;
     opacity: 0;
   }
 
-  .sphinx-sidebar--bottom .sphinx-slot--empty {
-    min-height: 20px;
+  .sphinx-sidebar--bottom .sphinx-slot--empty,
+  .sphinx-sidebar--floating .sphinx-slot--empty {
+    min-height: 18px;
     padding: 2px 0;
   }
 
@@ -346,8 +479,16 @@ export const SIDEBAR_STYLES = `
     user-select: text;
   }
 
-  .sphinx-sidebar--bottom .sphinx-main-line {
+  .sphinx-sidebar--bottom .sphinx-main-line,
+  .sphinx-sidebar--floating .sphinx-main-line {
     line-height: 1.85;
+  }
+
+  /* High-contrast text shadow in Floating Mode so subtitles stay legible even at low background opacity */
+  .sphinx-sidebar--floating .sphinx-main-line,
+  .sphinx-sidebar--floating .sphinx-sub-line,
+  .sphinx-sidebar--floating .sphinx-other-sub-line {
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92), 0 0 2px rgba(0, 0, 0, 0.8);
   }
 
   .sphinx-sub-line {
@@ -449,7 +590,7 @@ export const SIDEBAR_STYLES = `
     font-weight: 500;
   }
 
-  /* Empty / Waiting State */
+  /* Empty / Missing-Language Notice State */
   .sphinx-empty-state {
     padding: 28px 28px;
     text-align: left;
@@ -457,8 +598,9 @@ export const SIDEBAR_STYLES = `
     margin: auto;
   }
 
-  .sphinx-sidebar--bottom .sphinx-empty-state {
-    padding: 16px 28px;
+  .sphinx-sidebar--bottom .sphinx-empty-state,
+  .sphinx-sidebar--floating .sphinx-empty-state {
+    padding: 14px 24px;
   }
 
   .sphinx-empty-tag {
@@ -473,13 +615,18 @@ export const SIDEBAR_STYLES = `
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
+  }
+
+  .sphinx-empty-tag--warn {
+    border-color: #FDE047;
+    color: #FDE047;
   }
 
   .sphinx-empty-title {
-    font-size: 20px;
+    font-size: 19px;
     font-weight: 800;
-    line-height: 1.2;
+    line-height: 1.25;
     letter-spacing: -0.02em;
     color: #FAFAFA;
     margin: 0 0 10px 0;
@@ -490,7 +637,7 @@ export const SIDEBAR_STYLES = `
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
   }
 
   .sphinx-motif-bar {
@@ -510,10 +657,10 @@ export const SIDEBAR_STYLES = `
     font-size: 12.5px;
     line-height: 1.65;
     color: #A1A1AA;
-    margin: 0;
+    margin: 0 0 12px 0;
   }
 
-  /* Bottom-Right Settings Trigger (Always pinned inside bottom-right of subtitle area) */
+  /* Bottom-Right Settings Trigger */
   .sphinx-footer-bar {
     position: absolute;
     left: 16px;
@@ -526,13 +673,19 @@ export const SIDEBAR_STYLES = `
     z-index: 25;
   }
 
+  .sphinx-sidebar--floating .sphinx-footer-bar {
+    left: 12px;
+    right: 12px;
+    bottom: 10px;
+  }
+
   .sphinx-progress-meta {
     font-size: 10.5px;
     font-weight: 600;
     letter-spacing: 0.06em;
-    color: #71717A;
+    color: #A1A1AA;
     font-variant-numeric: tabular-nums;
-    background: rgba(10, 10, 10, 0.88);
+    background: rgba(10, 10, 10, 0.72);
     padding: 3px 6px;
   }
 
@@ -565,8 +718,7 @@ export const SIDEBAR_STYLES = `
     box-shadow: 3px 3px 0px #000000;
   }
 
-  /* === Non-Occluding Floating Settings Window ===
-     Positioned OUTSIDE the subtitle panel so real-time subtitle changes stay 100% visible! */
+  /* === Non-Occluding Floating Settings Window === */
   .sphinx-settings-popover {
     position: fixed;
     width: 348px;
@@ -593,6 +745,13 @@ export const SIDEBAR_STYLES = `
     bottom: calc(var(--sphinx-height, 260px) + 16px);
     max-width: calc(100vw - 32px);
     max-height: calc(100vh - var(--sphinx-height, 260px) - 32px);
+  }
+
+  .sphinx-settings-popover--for-floating {
+    top: 20px;
+    right: 20px;
+    max-width: calc(100vw - 40px);
+    max-height: calc(100vh - 40px);
   }
 
   .sphinx-settings-popover::-webkit-scrollbar {
@@ -680,6 +839,18 @@ export const SIDEBAR_STYLES = `
     margin-bottom: 0;
   }
 
+  .sphinx-inline-alert {
+    margin: -3px 0 9px 0;
+    padding: 5px 8px;
+    border: 1px solid rgba(253, 224, 71, 0.45);
+    border-left: 2.5px solid #FDE047;
+    background: rgba(253, 224, 71, 0.07);
+    color: #FEF08A;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
   .sphinx-label {
     font-size: 12px;
     font-weight: 600;
@@ -695,7 +866,7 @@ export const SIDEBAR_STYLES = `
 
   .sphinx-seg-btn {
     height: 26px;
-    padding: 0 11px;
+    padding: 0 10px;
     border: none;
     background: #0A0A0A;
     color: #A1A1AA;
