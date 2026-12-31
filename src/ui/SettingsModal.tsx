@@ -211,7 +211,9 @@ export function SettingsModal({
                   ? 'sphinx-seg-btn sphinx-seg-btn--active'
                   : 'sphinx-seg-btn'
               }
-              onClick={() => onChange({ dockPosition: 'bottom' })}
+              onClick={() =>
+                onChange({ dockPosition: 'bottom', sidebarCollapsed: false })
+              }
             >
               下方
             </button>
@@ -222,7 +224,9 @@ export function SettingsModal({
                   ? 'sphinx-seg-btn sphinx-seg-btn--active'
                   : 'sphinx-seg-btn'
               }
-              onClick={() => onChange({ dockPosition: 'floating' })}
+              onClick={() =>
+                onChange({ dockPosition: 'floating', sidebarCollapsed: false })
+              }
             >
               浮動
             </button>

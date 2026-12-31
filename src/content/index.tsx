@@ -138,8 +138,9 @@ function updateHostDockClass(
 ): void {
   ensureHostDockStyles();
   const root = document.documentElement;
-  const shouldDock =
-    active && settings.enabled && !settings.sidebarCollapsed;
+  const isCollapsed =
+    settings.sidebarCollapsed && settings.dockPosition === 'right';
+  const shouldDock = active && settings.enabled && !isCollapsed;
 
   root.classList.remove('sphinx-docked-right', 'sphinx-docked-bottom');
 

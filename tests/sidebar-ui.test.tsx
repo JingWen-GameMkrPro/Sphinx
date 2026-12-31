@@ -124,6 +124,8 @@ describe('Sidebar UI & Settings Specification Compliance', () => {
           const updatedDialog = container.querySelector('.sphinx-settings-popover') as HTMLElement;
           expect(updatedAside.classList.contains('sphinx-sidebar--bottom')).toBe(true);
           expect(updatedDialog.classList.contains('sphinx-settings-popover--for-bottom')).toBe(true);
+          // Bottom mode must NOT render the top header or collapse button!
+          expect(updatedAside.querySelector('.sphinx-header')).toBeNull();
 
           // Now switch to '浮動' mode and verify translucent overlay & opacity slider
           const floatBtn = Array.from(

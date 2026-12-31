@@ -104,7 +104,9 @@ function DemoPlayerApp() {
   const { activeIndex } = findActiveCueIndex(alignedCues, currentTime);
   const activeCue = activeIndex >= 0 ? alignedCues[activeIndex] : null;
 
-  const isDockVisible = settings.enabled && !settings.sidebarCollapsed;
+  const isCollapsed =
+    settings.sidebarCollapsed && settings.dockPosition === 'right';
+  const isDockVisible = settings.enabled && !isCollapsed;
   const isRight = settings.dockPosition === 'right';
   const isBottom = settings.dockPosition === 'bottom';
   const sidebarOffset = isDockVisible && isRight ? settings.sidebarWidth : 0;

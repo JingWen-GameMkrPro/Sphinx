@@ -244,22 +244,16 @@ export function Sidebar({
     return null;
   }
 
-  // Note: Floating mode omits the collapse button per v0.4.1 minimal overlay spec;
-  // if user switched to floating while collapsed, show it directly.
-  if (settings.sidebarCollapsed && !isFloating) {
-    const collapsedClass = isBottom
-      ? 'sphinx-collapsed-tab sphinx-collapsed-tab--bottom'
-      : 'sphinx-collapsed-tab sphinx-collapsed-tab--right';
-    const collapsedLabel = isBottom ? '⇧ SPHINX 字幕' : '⇤ SPHINX 字幕';
-
+  // Only Right Sidebar Mode supports collapse tab; Bottom & Floating modes omit header & collapse button
+  if (settings.sidebarCollapsed && mode === 'right') {
     return (
       <button
         type="button"
-        className={collapsedClass}
+        className="sphinx-collapsed-tab sphinx-collapsed-tab--right"
         onClick={() => onUpdateSettings({ sidebarCollapsed: false })}
         title="展開 Sphinx 雙字幕區"
       >
-        <span>{collapsedLabel}</span>
+        <span>⇤ SPHINX 字幕</span>
       </button>
     );
   }
@@ -530,9 +524,9 @@ export function Sidebar({
           />
         )}
 
-        {/* Top Header ONLY rendered in Right / Bottom docked modes —
-            completely omitted in Floating Mode for distraction-free viewing! */}
-        {!isFloating && (
+        {/* Top Header ONLY rendered in Right Sidebar mode —
+            omitted in both Bottom and Floating modes for maximum vertical space & clean viewing! */}
+        {mode === 'right' && (
           <header className="sphinx-header">
             <div className="sphinx-brand">
               <span className="sphinx-logo-box">S</span>
@@ -553,7 +547,7 @@ export function Sidebar({
                 }}
                 title="收合字幕視窗"
               >
-                {isBottom ? '收合 ⇩' : '收合 ⇥'}
+                收合 ⇥
               </button>
             </div>
           </header>
