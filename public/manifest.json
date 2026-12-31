@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Sphinx — 日文串流雙字幕學習助手",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "觀賞 Netflix 與 HBO Max 串流影劇時的日文語言學習工具：即時雙語字幕側邊欄、漢字平假名標註、內建日中辭典與點擊時間跳轉。",
   "icons": {
     "16": "icons/icon16.png",

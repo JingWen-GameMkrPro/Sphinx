@@ -34,7 +34,7 @@
 * 每次功能更新與修正皆自動遞增版本編號
 
 ## 目前版本與技術架構
-* **目前版本**：`v0.4.1`
+* **目前版本**：`v0.4.2`
 * **核心技術棧**：Chrome Extension Manifest V3 + TypeScript + Preact (3KB) + Shadow DOM (瑞士極簡深色模式 Dark Editorial UI) + esbuild + Vitest
 * **雙世界橋接架構 (`MAIN` + `ISOLATED`)**：
   * `page-bridge.js` (`world: "MAIN"`, `document_start`)：攔截 Netflix `timedtexttracks` 與 TTML/WebVTT/fMP4 (`stpp`/`wvtt`) 字幕封包、以完整 URL／Token + `xml:lang` + 真假名字元比例三重校驗隔離中日雙軌（並自動過濾強制敘事軌道、支援 Cadmium 雙軌自動預載）、採集 HBO Max HTML5 `video.textTracks`，並透過 Netflix Cadmium Player API (`player.seek(ms)`) 與 HTML5 `currentTime` 實現防崩潰時間跳轉。
@@ -78,3 +78,4 @@
 ## v0.4.0 的調整 (已於 v0.4.1 完成實作)
  - 浮動視窗請去除多餘資訊，包含標題或其他按鈕或框線，該模式用於使用者在觀看畫面的同時，可以同時看到字幕，若包含過多資訊，會影響觀影體驗，請只留下、字幕、設定按鈕 (設定成半透明)
    - **實作**：移除浮動模式下的頂部標題列、收合鈕、左下角進度計數器、時間跳轉小標籤以及所有外框線／陰影／指示線，僅保留純粹字幕與右下角無框半透明「⚙ 設定」按鈕（支援 `0%`～`95%` 背景不透明度調整，並以 `6px` 拖曳位移閾值在不加任何視覺把手的情況下同時兼顧點擊跳轉與自由拖曳移動）。
+   - **v0.4.2 修正**：浮動視窗位置改以視窗實際寬高計算邊界並監聽瀏覽器 `resize`，還原位置或縮放視窗時不會再超出畫面。

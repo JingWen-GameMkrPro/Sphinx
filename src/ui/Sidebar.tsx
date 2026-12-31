@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { JapaneseAnalyzer } from '../core/japanese';
 import {
   findActiveCueIndex,
@@ -105,6 +105,13 @@ export function Sidebar({
   const slotsContainerRef = useRef<HTMLDivElement | null>(null);
   const currentSlotRef = useRef<HTMLDivElement | null>(null);
   const suppressSeekClickRef = useRef<boolean>(false);
+  // Re-render on viewport resize so the floating window is re-clamped inside the visible area
+  const [, setViewportTick] = useState(0);
+  useEffect(() => {
+    const onResize = () => setViewportTick((t) => t + 1);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // FLIP animation state refs
   const prevLayoutTopsRef = useRef<Map<number, number>>(new Map());
@@ -454,10 +461,15 @@ export function Sidebar({
   };
 
   if (hasCustomFloatPos) {
-    const maxW = typeof window !== 'undefined' ? window.innerWidth - 120 : 1200;
-    const maxH = typeof window !== 'undefined' ? window.innerHeight - 80 : 800;
-    asideStyle.left = `${Math.max(8, Math.min(maxW, settings.floatingX!))}px`;
-    asideStyle.top = `${Math.max(8, Math.min(maxH, settings.floatingY!))}px`;
+    // Clamp using the window's ACTUAL size (CSS caps it at viewport - 24px) so it can never leave the screen
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const boxW = Math.min(settings.floatingWidth ?? 640, vw - 24);
+    const boxH = Math.min(settings.floatingHeight ?? 240, vh - 24);
+    const maxLeft = Math.max(8, vw - boxW - 8);
+    const maxTop = Math.max(8, vh - boxH - 8);
+    asideStyle.left = `${Math.max(8, Math.min(maxLeft, settings.floatingX!))}px`;
+    asideStyle.top = `${Math.max(8, Math.min(maxTop, settings.floatingY!))}px`;
   }
 
   const activeRowBg = isFloating
