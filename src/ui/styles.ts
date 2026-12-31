@@ -49,15 +49,22 @@ export const SIDEBAR_STYLES = `
     border-top: 1px solid #27272A;
   }
 
-  /* Translucent Floating Overlay Mode (uses rgba surface alpha so text & furigana stay 100% crisp) */
+  /* Translucent Floating Overlay Mode:
+     Pure distraction-free cinema overlay — NO header, NO borders, NO frame lines,
+     ONLY subtitles + semi-transparent settings button */
   .sphinx-sidebar--floating {
     width: var(--sphinx-float-w, 640px);
-    height: var(--sphinx-float-h, 250px);
+    height: var(--sphinx-float-h, 240px);
     max-width: calc(100vw - 24px);
     max-height: calc(100vh - 24px);
-    background: rgba(10, 10, 10, var(--sphinx-float-alpha, 0.72));
-    border: 1px solid rgba(250, 250, 250, 0.24);
-    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+    background: rgba(10, 10, 10, var(--sphinx-float-alpha, 0.45));
+    border: none;
+    box-shadow: none;
+    cursor: grab;
+  }
+
+  .sphinx-sidebar--floating:active {
+    cursor: grabbing;
   }
 
   .sphinx-sidebar--floating-default-pos {
@@ -301,6 +308,18 @@ export const SIDEBAR_STYLES = `
     z-index: 20;
   }
 
+  .sphinx-sidebar--floating .sphinx-lang-warning {
+    border: none;
+    background: transparent;
+    justify-content: center;
+    padding: 6px 12px 0 12px;
+  }
+
+  .sphinx-sidebar--floating .sphinx-quick-pill {
+    border: none;
+    background: rgba(250, 250, 250, 0.14);
+  }
+
   .sphinx-lang-warning-text {
     display: flex;
     align-items: center;
@@ -434,7 +453,19 @@ export const SIDEBAR_STYLES = `
   }
 
   .sphinx-sidebar--floating .sphinx-slot--current {
-    padding: 9px 104px;
+    padding: 9px 84px;
+    border-top: none;
+    border-bottom: none;
+    box-shadow: none;
+  }
+
+  .sphinx-sidebar--floating .sphinx-slot {
+    padding: 5px 84px;
+    min-height: 38px;
+  }
+
+  .sphinx-sidebar--floating .sphinx-time-pill {
+    display: none;
   }
 
   .sphinx-slot--empty {
@@ -674,9 +705,33 @@ export const SIDEBAR_STYLES = `
   }
 
   .sphinx-sidebar--floating .sphinx-footer-bar {
-    left: 12px;
-    right: 12px;
+    left: auto;
+    right: 10px;
     bottom: 10px;
+    justify-content: flex-end;
+  }
+
+  /* Semi-transparent borderless Settings button in Floating Mode */
+  .sphinx-sidebar--floating .sphinx-settings-trigger {
+    height: 28px;
+    padding: 0 10px;
+    background: rgba(20, 20, 24, 0.42);
+    color: rgba(250, 250, 250, 0.72);
+    border: none;
+    box-shadow: none;
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.72;
+    transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .sphinx-sidebar--floating .sphinx-settings-trigger:hover,
+  .sphinx-sidebar--floating .sphinx-settings-trigger--active {
+    opacity: 1;
+    background: rgba(20, 20, 24, 0.82);
+    color: #FAFAFA;
+    border: none;
+    box-shadow: none;
   }
 
   .sphinx-progress-meta {

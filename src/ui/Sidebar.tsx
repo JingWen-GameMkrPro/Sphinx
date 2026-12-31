@@ -104,6 +104,7 @@ export function Sidebar({
   const asideRef = useRef<HTMLElement | null>(null);
   const slotsContainerRef = useRef<HTMLDivElement | null>(null);
   const currentSlotRef = useRef<HTMLDivElement | null>(null);
+  const suppressSeekClickRef = useRef<boolean>(false);
 
   // FLIP animation state refs
   const prevLayoutTopsRef = useRef<Map<number, number>>(new Map());
@@ -236,17 +237,13 @@ export function Sidebar({
     return null;
   }
 
-  if (settings.sidebarCollapsed) {
+  // Note: Floating mode omits the collapse button per v0.4.1 minimal overlay spec;
+  // if user switched to floating while collapsed, show it directly.
+  if (settings.sidebarCollapsed && !isFloating) {
     const collapsedClass = isBottom
       ? 'sphinx-collapsed-tab sphinx-collapsed-tab--bottom'
-      : isFloating
-      ? 'sphinx-collapsed-tab sphinx-collapsed-tab--floating'
       : 'sphinx-collapsed-tab sphinx-collapsed-tab--right';
-    const collapsedLabel = isBottom
-      ? '⇧ SPHINX 字幕'
-      : isFloating
-      ? '❐ SPHINX 字幕'
-      : '⇤ SPHINX 字幕';
+    const collapsedLabel = isBottom ? '⇧ SPHINX 字幕' : '⇤ SPHINX 字幕';
 
     return (
       <button
@@ -301,19 +298,40 @@ export function Sidebar({
     (code) => code !== resolvedMainLang && code !== resolvedSubLang
   );
 
-  // Floating window drag handler (header drag)
-  const handleFloatingDragStart = (e: MouseEvent) => {
-    if (!isFloating) return;
-    if ((e.target as HTMLElement).closest('button')) return;
+  /**
+   * Headerless Floating Window Drag Handler:
+   * Distinguishes click-to-seek (pointer travel <= 6px) from drag-to-move (> 6px)
+   * so Floating Mode needs ZERO title bar or drag handle clutter!
+   */
+  const handleFloatingSurfaceMouseDown = (e: MouseEvent) => {
+    if (!isFloating || e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    if (
+      target.closest('button') ||
+      target.closest('.sphinx-resize-handle')
+    ) {
+      return;
+    }
     const el = asideRef.current;
     if (!el) return;
 
-    e.preventDefault();
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
     const rect = el.getBoundingClientRect();
-    const offsetX = e.clientX - rect.left;
-    const offsetY = e.clientY - rect.top;
+    const offsetX = startClientX - rect.left;
+    const offsetY = startClientY - rect.top;
+    let isDragging = false;
 
     const onMouseMove = (moveEvent: MouseEvent) => {
+      const dx = moveEvent.clientX - startClientX;
+      const dy = moveEvent.clientY - startClientY;
+      if (!isDragging && Math.hypot(dx, dy) > 6) {
+        isDragging = true;
+        suppressSeekClickRef.current = true;
+      }
+      if (!isDragging) return;
+
+      moveEvent.preventDefault();
       const nextX = Math.round(
         Math.max(
           8,
@@ -332,6 +350,11 @@ export function Sidebar({
     const onMouseUp = () => {
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
+      if (isDragging) {
+        window.setTimeout(() => {
+          suppressSeekClickRef.current = false;
+        }, 60);
+      }
     };
 
     window.addEventListener('mousemove', onMouseMove);
@@ -369,7 +392,7 @@ export function Sidebar({
           });
         } else if (edge === 'bottom') {
           const nextH = Math.round(
-            Math.max(150, Math.min(600, moveEvent.clientY - startRect.top))
+            Math.max(120, Math.min(600, moveEvent.clientY - startRect.top))
           );
           onUpdateSettings({
             floatingHeight: nextH,
@@ -379,7 +402,7 @@ export function Sidebar({
         } else if (edge === 'top') {
           const bottomEdge = startRect.bottom;
           const nextH = Math.round(
-            Math.max(150, Math.min(600, bottomEdge - moveEvent.clientY))
+            Math.max(120, Math.min(600, bottomEdge - moveEvent.clientY))
           );
           onUpdateSettings({
             floatingHeight: nextH,
@@ -410,7 +433,7 @@ export function Sidebar({
     window.addEventListener('mouseup', onMouseUp);
   };
 
-  const floatAlpha = Math.max(0.1, Math.min(0.95, settings.floatingOpacity ?? 0.72));
+  const floatAlpha = Math.max(0, Math.min(0.95, settings.floatingOpacity ?? 0.45));
   const hasCustomFloatPos =
     isFloating && settings.floatingX !== null && settings.floatingY !== null;
 
@@ -426,7 +449,7 @@ export function Sidebar({
     '--sphinx-width': `${settings.sidebarWidth}px`,
     '--sphinx-height': `${settings.bottomPanelHeight}px`,
     '--sphinx-float-w': `${settings.floatingWidth ?? 640}px`,
-    '--sphinx-float-h': `${settings.floatingHeight ?? 250}px`,
+    '--sphinx-float-h': `${settings.floatingHeight ?? 240}px`,
     '--sphinx-float-alpha': String(floatAlpha),
   };
 
@@ -438,13 +461,20 @@ export function Sidebar({
   }
 
   const activeRowBg = isFloating
-    ? hexToRgba(settings.currentBgColor, Math.min(0.95, floatAlpha * 0.85 + 0.1))
+    ? floatAlpha <= 0.02
+      ? 'transparent'
+      : hexToRgba(settings.currentBgColor, Math.min(0.88, floatAlpha * 0.78))
     : settings.currentBgColor;
 
   return (
     <>
-      <aside ref={asideRef} className={asideClass} style={asideStyle}>
-        {/* Edge Drag-to-Resize Handles */}
+      <aside
+        ref={asideRef}
+        className={asideClass}
+        style={asideStyle}
+        onMouseDown={isFloating ? handleFloatingSurfaceMouseDown : undefined}
+      >
+        {/* Invisible Edge Drag-to-Resize Handles */}
         {isFloating ? (
           <>
             <div
@@ -461,7 +491,7 @@ export function Sidebar({
             />
             <div
               className={`sphinx-resize-handle sphinx-resize-handle--top${
-                resizing ? ' sphinx-resize-handle--top sphinx-resize-handle--active' : ''
+                resizing ? ' sphinx-resize-handle--active' : ''
               }`}
               onMouseDown={(e) => handleResizeStart('top', e)}
             />
@@ -488,38 +518,34 @@ export function Sidebar({
           />
         )}
 
-        {/* Editorial Monochrome Top Bar */}
-        <header
-          className="sphinx-header"
-          onMouseDown={isFloating ? handleFloatingDragStart : undefined}
-          title={isFloating ? '按住標題列可自由拖曳浮動字幕視窗' : undefined}
-        >
-          <div className="sphinx-brand">
-            <span className="sphinx-logo-box">S</span>
-            <span className="sphinx-brand-name">SPHINX</span>
-            <span className="sphinx-badge">
-              <span className="sphinx-badge-dot" />
-              {PLATFORM_LABELS[platform]}
-            </span>
-            {isFloating && (
-              <span className="sphinx-drag-hint">⋮⋮ 可拖曳</span>
-            )}
-          </div>
+        {/* Top Header ONLY rendered in Right / Bottom docked modes —
+            completely omitted in Floating Mode for distraction-free viewing! */}
+        {!isFloating && (
+          <header className="sphinx-header">
+            <div className="sphinx-brand">
+              <span className="sphinx-logo-box">S</span>
+              <span className="sphinx-brand-name">SPHINX</span>
+              <span className="sphinx-badge">
+                <span className="sphinx-badge-dot" />
+                {PLATFORM_LABELS[platform]}
+              </span>
+            </div>
 
-          <div className="sphinx-header-actions">
-            <button
-              type="button"
-              className="sphinx-icon-btn"
-              onClick={() => {
-                setSettingsOpen(false);
-                onUpdateSettings({ sidebarCollapsed: true });
-              }}
-              title="收合字幕視窗"
-            >
-              {isBottom ? '收合 ⇩' : isFloating ? '收合 ✕' : '收合 ⇥'}
-            </button>
-          </div>
-        </header>
+            <div className="sphinx-header-actions">
+              <button
+                type="button"
+                className="sphinx-icon-btn"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  onUpdateSettings({ sidebarCollapsed: true });
+                }}
+                title="收合字幕視窗"
+              >
+                {isBottom ? '收合 ⇩' : '收合 ⇥'}
+              </button>
+            </div>
+          </header>
+        )}
 
         {/* Missing Sub-Subtitle Warning Strip */}
         {isSubMissing && cues.length > 0 && (
@@ -528,7 +554,7 @@ export function Sidebar({
               <span className="sphinx-lang-warning-dot" />
               <span>
                 {isSubInTrackList
-                  ? `尚未載入「${getLanguageDisplayName(resolvedSubLang)}」副字幕（請於播放器開啟一次該軌道）`
+                  ? `尚未載入「${getLanguageDisplayName(resolvedSubLang)}」副字幕`
                   : `目前影片無「${getLanguageDisplayName(resolvedSubLang)}」副字幕`}
               </span>
             </div>
@@ -561,26 +587,30 @@ export function Sidebar({
               {cues.length === 0 ? (
                 isMainMissing ? (
                   <div className="sphinx-empty-state" role="alert">
-                    <div className="sphinx-empty-tag sphinx-empty-tag--warn">
-                      <span
-                        className="sphinx-badge-dot"
-                        style={{ background: '#FDE047' }}
-                      />
-                      SUBTITLE NOT AVAILABLE
-                    </div>
+                    {!isFloating && (
+                      <div className="sphinx-empty-tag sphinx-empty-tag--warn">
+                        <span
+                          className="sphinx-badge-dot"
+                          style={{ background: '#FDE047' }}
+                        />
+                        SUBTITLE NOT AVAILABLE
+                      </div>
+                    )}
                     <h2 className="sphinx-empty-title">
                       {isMainInTrackList
                         ? `尚未載入「${getLanguageDisplayName(requestedMainLang)}」主字幕`
                         : `目前影片無「${getLanguageDisplayName(requestedMainLang)}」主字幕`}
                     </h2>
-                    <div className="sphinx-motif">
-                      <span className="sphinx-motif-bar" />
-                      <span className="sphinx-motif-square" />
-                    </div>
+                    {!isFloating && (
+                      <div className="sphinx-motif">
+                        <span className="sphinx-motif-bar" />
+                        <span className="sphinx-motif-square" />
+                      </div>
+                    )}
                     <p className="sphinx-empty-desc">
                       {isMainInTrackList
-                        ? '偵測到此影片支援該語言字幕，請在串流播放器的字幕選單點選一次該語言以載入，或改選以下已就緒語言：'
-                        : '此影片未提供您目前設定的主字幕語言，請點擊下方按鈕切換至本片支援的字幕語言：'}
+                        ? '請在串流播放器的字幕選單點選一次該語言以載入，或改選以下已就緒語言：'
+                        : '此影片未提供您目前設定的主字幕語言，請切換至本片支援的字幕語言：'}
                     </p>
                     <div className="sphinx-quick-pills">
                       {allKnownLangs.map((code) => (
@@ -599,15 +629,19 @@ export function Sidebar({
                   </div>
                 ) : (
                   <div className="sphinx-empty-state">
-                    <div className="sphinx-empty-tag">
-                      <span className="sphinx-badge-dot" />
-                      WAITING FOR SUBTITLES
-                    </div>
+                    {!isFloating && (
+                      <div className="sphinx-empty-tag">
+                        <span className="sphinx-badge-dot" />
+                        WAITING FOR SUBTITLES
+                      </div>
+                    )}
                     <h2 className="sphinx-empty-title">等待串流字幕載入中</h2>
-                    <div className="sphinx-motif">
-                      <span className="sphinx-motif-bar" />
-                      <span className="sphinx-motif-square" />
-                    </div>
+                    {!isFloating && (
+                      <div className="sphinx-motif">
+                        <span className="sphinx-motif-bar" />
+                        <span className="sphinx-motif-square" />
+                      </div>
+                    )}
                     <p className="sphinx-empty-desc">
                       請在 Netflix 或 HBO Max
                       播放器的字幕選單開啟日文或中文字幕軌道，Sphinx
@@ -650,13 +684,20 @@ export function Sidebar({
                       }
                       onClick={(e) => {
                         e.stopPropagation();
+                        if (suppressSeekClickRef.current) return;
                         onSeek(cue.startTime);
                       }}
-                      title={`點擊跳轉至 ${formatTimecode(cue.startTime)}`}
+                      title={
+                        isFloating
+                          ? undefined
+                          : `點擊跳轉至 ${formatTimecode(cue.startTime)}`
+                      }
                     >
-                      <span className="sphinx-time-pill">
-                        {formatTimecode(cue.startTime)} ↵
-                      </span>
+                      {!isFloating && (
+                        <span className="sphinx-time-pill">
+                          {formatTimecode(cue.startTime)} ↵
+                        </span>
+                      )}
 
                       <div
                         className="sphinx-main-line"
@@ -716,19 +757,22 @@ export function Sidebar({
             </div>
           </div>
 
-          {/* Bottom-Right Footer & Settings Trigger */}
+          {/* Bottom-Right Footer:
+              In Floating Mode, omits progress/dictionary meta and renders ONLY the semi-transparent Settings button */}
           <div className="sphinx-footer-bar">
-            <span className="sphinx-progress-meta">
-              {cues.length > 0
-                ? `${activeIndex + 1} / ${cues.length} · 辭典 ${
-                    analyzer.getDictionarySize() > 0
-                      ? `${(analyzer.getDictionarySize() / 1000).toFixed(1)}K`
-                      : '載入中'
-                  }`
-                : isMainMissing
-                ? 'NO TRACK'
-                : 'READY'}
-            </span>
+            {!isFloating && (
+              <span className="sphinx-progress-meta">
+                {cues.length > 0
+                  ? `${activeIndex + 1} / ${cues.length} · 辭典 ${
+                      analyzer.getDictionarySize() > 0
+                        ? `${(analyzer.getDictionarySize() / 1000).toFixed(1)}K`
+                        : '載入中'
+                    }`
+                  : isMainMissing
+                  ? 'NO TRACK'
+                  : 'READY'}
+              </span>
+            )}
 
             <button
               type="button"

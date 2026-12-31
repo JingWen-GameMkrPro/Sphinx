@@ -86,7 +86,7 @@ export const DEFAULT_SETTINGS: SphinxSettings = {
   dockPosition: 'right',
   sidebarWidth: 380,
   bottomPanelHeight: 260,
-  floatingOpacity: 0.72,
+  floatingOpacity: 0.45,
   floatingWidth: 640,
   floatingHeight: 250,
   floatingX: null,

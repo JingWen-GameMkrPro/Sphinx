@@ -150,7 +150,7 @@ export function SettingsModal({
     anchorStyle.maxHeight = 'calc(100vh - 24px)';
   }
 
-  const opacityPercent = Math.round((settings.floatingOpacity ?? 0.72) * 100);
+  const opacityPercent = Math.round((settings.floatingOpacity ?? 0.45) * 100);
 
   return (
     <div
@@ -237,7 +237,7 @@ export function SettingsModal({
                 type="range"
                 aria-label="背景不透明度"
                 className="sphinx-range"
-                min={10}
+                min={0}
                 max={95}
                 step={5}
                 value={opacityPercent}

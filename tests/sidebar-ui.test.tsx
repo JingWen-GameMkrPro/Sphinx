@@ -139,6 +139,12 @@ describe('Sidebar UI & Settings Specification Compliance', () => {
             expect(floatAside.classList.contains('sphinx-sidebar--floating')).toBe(true);
             expect(floatDialog.classList.contains('sphinx-settings-popover--for-floating')).toBe(true);
 
+            // Minimal distraction-free floating mode: NO header, NO progress meta, NO time pills!
+            expect(floatAside.querySelector('.sphinx-header')).toBeNull();
+            expect(floatAside.querySelector('.sphinx-progress-meta')).toBeNull();
+            expect(floatAside.querySelector('.sphinx-time-pill')).toBeNull();
+            expect(floatAside.querySelector('.sphinx-settings-trigger')).not.toBeNull();
+
             const opacityInput = floatDialog.querySelector(
               'input[aria-label="背景不透明度"]'
             ) as HTMLInputElement;
