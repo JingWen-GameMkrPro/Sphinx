@@ -108,6 +108,8 @@ describe('Sidebar UI & Settings Specification Compliance', () => {
         // Settings panel must be rendered OUTSIDE <aside> so it never blocks live subtitle preview!
         expect(aside.contains(dialog)).toBe(false);
         expect(dialog.classList.contains('sphinx-settings-popover--for-right')).toBe(true);
+        expect(dialog.textContent || '').not.toContain('側邊欄寬度');
+        expect(aside.querySelector('.sphinx-header')?.textContent || '').not.toContain('⇄');
 
         // Switch dock position from right -> bottom inside Settings
         const bottomBtn = Array.from(

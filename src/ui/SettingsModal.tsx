@@ -149,7 +149,7 @@ export function SettingsModal({
         </button>
       </div>
 
-      {/* 0. 視窗顯示位置（側邊 / 下方）與尺寸 */}
+      {/* 0. 視窗顯示位置（側邊 / 下方）與動畫 */}
       <div className="sphinx-section">
         <div className="sphinx-section-title">視窗位置與版面</div>
 
@@ -178,48 +178,6 @@ export function SettingsModal({
             >
               下方顯示
             </button>
-          </div>
-        </div>
-
-        <div className="sphinx-field">
-          <label className="sphinx-label">
-            {isBottom ? '下方視窗高度' : '側邊欄寬度'}
-          </label>
-          <div className="sphinx-range-wrap">
-            {isBottom ? (
-              <input
-                type="range"
-                className="sphinx-range"
-                min={160}
-                max={460}
-                step={10}
-                value={settings.bottomPanelHeight}
-                onInput={(e) =>
-                  onChange({
-                    bottomPanelHeight: Number(
-                      (e.target as HTMLInputElement).value
-                    ),
-                  })
-                }
-              />
-            ) : (
-              <input
-                type="range"
-                className="sphinx-range"
-                min={280}
-                max={640}
-                step={10}
-                value={settings.sidebarWidth}
-                onInput={(e) =>
-                  onChange({
-                    sidebarWidth: Number((e.target as HTMLInputElement).value),
-                  })
-                }
-              />
-            )}
-            <span className="sphinx-value-box">
-              {isBottom ? settings.bottomPanelHeight : settings.sidebarWidth}px
-            </span>
           </div>
         </div>
 

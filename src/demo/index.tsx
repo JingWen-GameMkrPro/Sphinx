@@ -157,22 +157,8 @@ function DemoPlayerApp() {
               S
             </span>
             <span style={{ fontWeight: 800, fontSize: '14px', letterSpacing: '0.04em' }}>
-              Sphinx Stream Lab
+              Sphinx
             </span>
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              gap: '20px',
-              fontSize: '11px',
-              fontWeight: 700,
-              letterSpacing: '0.1em',
-              color: '#A1A1AA',
-            }}
-          >
-            <span>NETFLIX READY</span>
-            <span>HBO MAX READY</span>
-            <span>KUROMOJI {analyzer.isTokenizerReady() ? 'ACTIVE' : 'LOADING'}</span>
           </div>
         </div>
 

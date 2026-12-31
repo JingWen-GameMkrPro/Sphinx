@@ -317,18 +317,6 @@ export function Sidebar({
             <button
               type="button"
               className="sphinx-icon-btn"
-              onClick={() =>
-                onUpdateSettings({
-                  dockPosition: isBottom ? 'right' : 'bottom',
-                })
-              }
-              title={isBottom ? '切換至側邊顯示' : '切換至下方顯示'}
-            >
-              {isBottom ? '⇄ 側邊' : '⇄ 下方'}
-            </button>
-            <button
-              type="button"
-              className="sphinx-icon-btn"
               onClick={() => {
                 setSettingsOpen(false);
                 onUpdateSettings({ sidebarCollapsed: true });

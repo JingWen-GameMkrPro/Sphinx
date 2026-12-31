@@ -34,7 +34,7 @@
 * 每次功能更新與修正皆自動遞增版本編號
 
 ## 目前版本與技術架構
-* **目前版本**：`v0.3.0`
+* **目前版本**：`v0.3.1`
 * **核心技術棧**：Chrome Extension Manifest V3 + TypeScript + Preact (3KB) + Shadow DOM (瑞士極簡深色模式 Dark Editorial UI) + esbuild + Vitest
 * **雙世界橋接架構 (`MAIN` + `ISOLATED`)**：
   * `page-bridge.js` (`world: "MAIN"`, `document_start`)：攔截 Netflix `timedtexttracks` 與 TTML/WebVTT/fMP4 (`stpp`/`wvtt`) 字幕封包、以完整 URL／Token + `xml:lang` + 真假名字元比例三重校驗隔離中日雙軌（並自動過濾強制敘事軌道、支援 Cadmium 雙軌自動預載）、採集 HBO Max HTML5 `video.textTracks`，並透過 Netflix Cadmium Player API (`player.seek(ms)`) 與 HTML5 `currentTime` 實現防崩潰時間跳轉。
@@ -63,3 +63,7 @@
  - popup ui 只需保留 "啟用Sphinx" 和 "開啟互動式學習預覽室"的設定，其他都刪除，
  - "開啟互動式學習預覽室" 改名成 "測試"
    - **實作**：極簡化工具列 Popup 介面，僅保留「啟用 Sphinx」開關與更名為「測試」的按鈕。
+
+## v0.3.0 的調整 (已於 v0.3.1 完成精簡)
+ - 精簡測試頁標題列：左上角品牌名稱移除 `Stream Lab` 僅保留 `Sphinx`，並刪除頂部右側狀態標籤列（`NETFLIX READY` / `HBO MAX READY` / `KUROMOJI ACTIVE`）。
+ - 精簡設定視窗與字幕區標題列：移除設定視窗內的「側邊欄寬度／下方視窗高度」滑桿欄位（保留邊緣直接拖曳縮放），並移除字幕區右上角重複的「⇄ 下方／側邊」切換按鈕（統一由設定視窗控制）。
